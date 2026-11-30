@@ -33,6 +33,7 @@ window.UnderwaterGame = (() => {
   const backBtn = document.getElementById("uw-back-button");
   const overlayHomeBtn = document.getElementById("uw-overlay-home-btn");
   const gameoverHomeBtn = document.getElementById("uw-gameover-home-btn");
+  const speechBtn = document.getElementById("uw-speech-toggle");
   const musicBtn = document.getElementById("uw-music-toggle");
   const playerNameEl = document.getElementById("uw-player-name");
   const finalLine = screens.gameover.querySelector(".uw-final");
@@ -193,35 +194,216 @@ window.UnderwaterGame = (() => {
     return chosen;
   }
 
-  let prompt = null; // { id, src, tgt, lang }
+  let prompt = null; // { id, src, tgt, lang, srcLang }
+  let upcomingPrompts = [];
 
-  function newPrompt() {
-    const pool = getPlayableVocab();
-    const p = pickWeightedWord(pool) || { id: "fallback", de: "Hund", en: "dog" };
-    const lang = Math.random() < 0.5 ? "en" : "de";
-    prompt = {
-      id: p.id,
-      src: lang === "en" ? p.de : p.en,
-      tgt: lang === "en" ? p.en : p.de,
+  function buildPromptFromWord(word, forcedLang = null) {
+    const lang = forcedLang || (Math.random() < 0.5 ? "en" : "de");
+    return {
+      id: word.id,
+      src: lang === "en" ? word.de : word.en,
+      tgt: lang === "en" ? word.en : word.de,
       lang,
+      srcLang: lang === "en" ? "de" : "en",
     };
   }
 
-  function wrongLabels(exclude) {
+  function refillUpcomingPrompts(minCount = 3) {
     const pool = getPlayableVocab();
-    const excludeLower = exclude.toLowerCase();
-    const seen = new Set([excludeLower]);
-    const candidates = [];
-    for (const p of shuffle(pool)) {
-      const candidate = prompt.lang === "en" ? p.en : p.de;
-      const key = candidate.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        candidates.push(candidate);
-      }
-      if (candidates.length === 2) break;
+    if (!pool.length) return;
+    let guard = 0;
+    while (upcomingPrompts.length < minCount && guard < 12) {
+      guard++;
+      const usedIds = new Set([
+        ...(prompt ? [prompt.id] : []),
+        ...upcomingPrompts.map((p) => p.id),
+      ]);
+      const freshPool = pool.filter((w) => !usedIds.has(w.id));
+      const chosen = pickWeightedWord(freshPool.length ? freshPool : pool);
+      if (!chosen) break;
+      upcomingPrompts.push(buildPromptFromWord(chosen));
     }
-    return candidates;
+  }
+
+  function syncFishCorrectness() {
+    for (const f of fish) {
+      if (f.kind === "life") {
+        f.correct = false;
+      } else {
+        f.correct = Boolean(
+          prompt &&
+            f.lang === prompt.lang &&
+            f.label &&
+            f.label.toLowerCase() === prompt.tgt.toLowerCase()
+        );
+      }
+    }
+  }
+
+  function hasTargetFishFor(targetPrompt, minX = 40) {
+    if (!targetPrompt) return false;
+    const tgtLower = targetPrompt.tgt.toLowerCase();
+    return fish.some(
+      (f) =>
+        f.kind !== "life" &&
+        f.x >= minX &&
+        f.lang === targetPrompt.lang &&
+        f.label &&
+        f.label.toLowerCase() === tgtLower
+    );
+  }
+
+  function isReachablePromptFish(f, excludeWordId) {
+    if (!f || f.kind === "life" || !f.src || !f.tgt || !f.lang) return false;
+    if (excludeWordId && f.wordId === excludeWordId) return false;
+    if (f.x < 140 || f.x > W - 20) return false;
+    if (f.x < player.x && f.x < 190) return false;
+    if (Math.hypot(f.x - player.x, f.y - player.y) < 85) return false;
+    return true;
+  }
+
+  function spawnFishWave(startX = W + 40, spread = 140) {
+    const pool = getPlayableVocab();
+    if (!pool.length) return;
+    refillUpcomingPrompts(3);
+
+    const existingLabels = new Set(
+      fish
+        .filter((f) => f.kind !== "life" && f.label)
+        .map((f) => f.label.toLowerCase())
+    );
+    const waveEntries = [];
+    const pushEntry = (entry) => {
+      if (!entry || !entry.tgt) return false;
+      const key = entry.tgt.toLowerCase();
+      if (existingLabels.has(key)) return false;
+      existingLabels.add(key);
+      waveEntries.push(entry);
+      return true;
+    };
+
+    // 1. Ensure current prompt has a live reachable fish on screen
+    if (prompt && !hasTargetFishFor(prompt, 160)) {
+      pushEntry(prompt);
+    }
+
+    // 2. Pre-seed 1-2 upcoming planned prompts so future targets are already swimming in the cave
+    for (const up of upcomingPrompts) {
+      if (waveEntries.length >= 2) break;
+      if (!hasTargetFishFor(up, 160)) {
+        pushEntry(up);
+      }
+    }
+
+    // 3. Fill remaining slots up to 3 with real vocabulary distractors (same language as active prompt where possible)
+    const preferredLang = prompt ? prompt.lang : "en";
+    for (const w of shuffle(pool)) {
+      if (waveEntries.length >= 3) break;
+      if (prompt && w.id === prompt.id) continue;
+      pushEntry(buildPromptFromWord(w, preferredLang));
+    }
+    if (waveEntries.length < 3) {
+      for (const w of shuffle(pool)) {
+        if (waveEntries.length >= 3) break;
+        pushEntry(buildPromptFromWord(w));
+      }
+    }
+
+    const placedYs = [];
+    shuffle(waveEntries).forEach((entry, i) => {
+      const x = startX + i * spread + rnd(-18, 18);
+      const b = caveBounds(x + scroll, 26);
+      let y = rnd(b.top, b.bot);
+      for (let tries = 0; tries < 6; tries++) {
+        if (placedYs.every((py) => Math.abs(py - y) >= 34)) break;
+        y = rnd(b.top, b.bot);
+      }
+      placedYs.push(y);
+      fish.push({
+        x,
+        y,
+        label: entry.tgt,
+        wordId: entry.id,
+        src: entry.src,
+        tgt: entry.tgt,
+        lang: entry.lang,
+        srcLang: entry.srcLang,
+        correct: false,
+        vx: rnd(34, 52),
+        ph: rnd(0, 6.28),
+        bt: rnd(0.1, 0.7),
+      });
+    });
+
+    syncFishCorrectness();
+  }
+
+  function newPrompt(opts = {}) {
+    const preferOnScreen = opts.preferOnScreen !== false;
+    const announce = opts.announce !== false;
+    const prevId = prompt ? prompt.id : null;
+    refillUpcomingPrompts(3);
+
+    let chosen = null;
+
+    if (preferOnScreen) {
+      // Priority 1: A pre-planned upcoming prompt whose fish is ALREADY swimming on screen
+      const readyIdx = upcomingPrompts.findIndex((up) =>
+        fish.some(
+          (f) =>
+            isReachablePromptFish(f, prevId) &&
+            f.lang === up.lang &&
+            f.label.toLowerCase() === up.tgt.toLowerCase()
+        )
+      );
+      if (readyIdx !== -1) {
+        chosen = upcomingPrompts.splice(readyIdx, 1)[0];
+      }
+
+      // Priority 2: Any reachable label fish currently swimming in the cave
+      if (!chosen) {
+        const reachable = fish.filter((f) => isReachablePromptFish(f, prevId));
+        if (reachable.length) {
+          const comfortable = reachable.filter((f) => f.x >= 200);
+          const candidates = comfortable.length ? comfortable : reachable;
+          const pickedFish = pick(candidates);
+          chosen = {
+            id: pickedFish.wordId,
+            src: pickedFish.src,
+            tgt: pickedFish.tgt,
+            lang: pickedFish.lang,
+            srcLang: pickedFish.srcLang || (pickedFish.lang === "en" ? "de" : "en"),
+          };
+          upcomingPrompts = upcomingPrompts.filter((up) => up.id !== chosen.id);
+        }
+      }
+    }
+
+    // Priority 3: Take next pre-planned prompt from queue (or fallback)
+    if (!chosen) {
+      if (upcomingPrompts.length) {
+        chosen = upcomingPrompts.shift();
+      } else {
+        const pool = getPlayableVocab();
+        const p = pickWeightedWord(pool) || { id: "fallback", de: "Hund", en: "dog" };
+        chosen = buildPromptFromWord(p);
+      }
+    }
+
+    prompt = chosen;
+    if (prompt && prompt.id && recentWordIds[recentWordIds.length - 1] !== prompt.id) {
+      recentWordIds.push(prompt.id);
+      if (recentWordIds.length > 5) recentWordIds.shift();
+    }
+    refillUpcomingPrompts(3);
+    syncFishCorrectness();
+
+    if (prompt && !hasTargetFishFor(prompt, 120) && fishTimer > 0.5) {
+      fishTimer = 0.5;
+    }
+    if (announce && prompt) {
+      speakWord(prompt.src, prompt.srcLang);
+    }
   }
 
   function recordSharedAnswer(wordId, correct) {
@@ -390,16 +572,105 @@ window.UnderwaterGame = (() => {
     updateMusicButton();
   }
 
-  function speakWord(word) {
-    if (bgmMuted || !window.speechSynthesis) return;
+  let activeUtterance = null;
+  let speakTimerId = null;
+  let uwSpeechEnabled = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+
+  if (uwSpeechEnabled && typeof window.speechSynthesis.getVoices === "function") {
     try {
-      if (window.speechSynthesis.speaking) return;
-      const u = new SpeechSynthesisUtterance(word);
-      u.lang = "en";
-      u.rate = 0.95;
-      u.pitch = 1.1;
-      u.volume = 0.9;
-      window.speechSynthesis.speak(u);
+      window.speechSynthesis.getVoices();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function updateSpeechButton() {
+    if (!speechBtn) return;
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      speechBtn.textContent = "◖ Sprache: Nicht verfügbar";
+      speechBtn.setAttribute("aria-pressed", "false");
+      speechBtn.disabled = true;
+      return;
+    }
+    speechBtn.textContent = `◖ Sprache: ${uwSpeechEnabled ? "An" : "Aus"}`;
+    speechBtn.setAttribute("aria-pressed", String(uwSpeechEnabled));
+  }
+  updateSpeechButton();
+
+  function pickBestVoice(prefix) {
+    if (!window.speechSynthesis || typeof window.speechSynthesis.getVoices !== "function") return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const matching = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
+    if (!matching.length) return null;
+    return (
+      matching.find((v) => v.localService && v.default) ||
+      matching.find((v) => v.localService) ||
+      matching.find((v) => v.default) ||
+      matching[0]
+    );
+  }
+
+  function speakWord(word, lang = "de") {
+    if (!uwSpeechEnabled || !word || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") return;
+    const cleaned = String(word).replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+    if (!cleaned) return;
+    if (speakTimerId !== null) {
+      clearTimeout(speakTimerId);
+      speakTimerId = null;
+    }
+
+    const doSpeak = () => {
+      try {
+        const synth = window.speechSynthesis;
+        if (synth.paused) synth.resume();
+        const prefix = lang === "en" ? "en" : "de";
+        const u = new SpeechSynthesisUtterance(cleaned);
+        u.lang = lang === "en" ? "en-US" : "de-DE";
+        const voice = pickBestVoice(prefix);
+        if (voice) u.voice = voice;
+        u.rate = 0.95;
+        u.pitch = 1.05;
+        u.volume = 1.0;
+        activeUtterance = u;
+        u.onend = () => {
+          if (activeUtterance === u) activeUtterance = null;
+        };
+        u.onerror = (ev) => {
+          if (activeUtterance === u) activeUtterance = null;
+          if (voice && ev && ev.error !== "canceled" && ev.error !== "interrupted") {
+            try {
+              const retry = new SpeechSynthesisUtterance(cleaned);
+              retry.lang = lang === "en" ? "en-US" : "de-DE";
+              retry.rate = 0.95;
+              retry.volume = 1.0;
+              activeUtterance = retry;
+              retry.onend = retry.onerror = () => {
+                if (activeUtterance === retry) activeUtterance = null;
+              };
+              window.speechSynthesis.speak(retry);
+            } catch {
+              /* ignore */
+            }
+          }
+        };
+        synth.speak(u);
+      } catch (e) {
+        /* speech is best-effort */
+      }
+    };
+
+    try {
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        speakTimerId = setTimeout(() => {
+          speakTimerId = null;
+          doSpeak();
+        }, 60);
+      } else {
+        doSpeak();
+      }
     } catch (e) {
       /* speech is best-effort */
     }
@@ -757,12 +1028,6 @@ window.UnderwaterGame = (() => {
     const p = canvasCoords(e);
     mouse.x = p.x;
     mouse.y = p.y;
-    for (const f of fish) {
-      if (f.lang === "en" && f.label && Math.hypot(p.x - f.x, p.y - f.y) < 42) {
-        speakWord(f.label);
-        break;
-      }
-    }
     if (e.pointerType === "touch") {
       lastPointerWasTouch = true;
       activeAimPointerId = e.pointerId;
@@ -851,7 +1116,9 @@ window.UnderwaterGame = (() => {
     colBot = [];
     scroll = 0;
     enemyTimer = 2;
-    fishTimer = 1;
+    fishTimer = 2.6;
+    upcomingPrompts = [];
+    prompt = null;
     player.x = 140;
     player.y = H / 2;
     player.tilt = 0;
@@ -860,8 +1127,10 @@ window.UnderwaterGame = (() => {
     resetTouchDirs();
     if (window.WortweltenFullscreen) window.WortweltenFullscreen.enterIfMobile(true);
     syncUwResolution();
+    ensureCols(Math.ceil((W + 420) / COLW) + 2);
     high = typeof topUnderwaterHighscore === "function" ? topUnderwaterHighscore() : 0;
-    newPrompt();
+    newPrompt({ preferOnScreen: false, announce: true });
+    spawnFishWave(W * 0.56, 130);
     hideAllScreens();
     mode = "play";
     canvas.focus({ preventScroll: true });
@@ -943,6 +1212,7 @@ window.UnderwaterGame = (() => {
     }
     lcRenderTyped();
     showScreen(kind);
+    speakWord(src, lang === "en" ? "de" : "en");
     if (lcInput && !(window.WortweltenFullscreen && window.WortweltenFullscreen.isMobileDevice())) {
       lcInput.focus({ preventScroll: true });
     }
@@ -1064,6 +1334,10 @@ window.UnderwaterGame = (() => {
     keys.clear();
     resetTouchDirs();
     stopBgm();
+    if (speakTimerId !== null) {
+      clearTimeout(speakTimerId);
+      speakTimerId = null;
+    }
     if (window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();
@@ -1079,6 +1353,28 @@ window.UnderwaterGame = (() => {
   backBtn.addEventListener("click", close);
   overlayHomeBtn.addEventListener("click", close);
   gameoverHomeBtn.addEventListener("click", close);
+  if (speechBtn) {
+    speechBtn.addEventListener("click", () => {
+      uwSpeechEnabled = !uwSpeechEnabled;
+      updateSpeechButton();
+      if (!uwSpeechEnabled) {
+        if (speakTimerId !== null) {
+          clearTimeout(speakTimerId);
+          speakTimerId = null;
+        }
+        if (window.speechSynthesis) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+      } else if (mode === "play" && prompt) {
+        speakWord(prompt.src, prompt.srcLang);
+      }
+      if (mode === "play") canvas.focus({ preventScroll: true });
+    });
+  }
   musicBtn.addEventListener("click", () => {
     bgmToggleMute();
     if (mode === "play") canvas.focus({ preventScroll: true });
@@ -1192,27 +1488,16 @@ window.UnderwaterGame = (() => {
       });
     }
 
+    if (prompt && !hasTargetFishFor(prompt, 70) && fishTimer > 0.7) {
+      fishTimer = 0.7;
+    }
     fishTimer -= dt;
     if (fishTimer <= 0) {
-      fishTimer = 5;
-      const labels = shuffle([prompt.tgt, ...wrongLabels(prompt.tgt)]);
-      labels.forEach((label, i) => {
-        const x = W + 40 + i * 150;
-        const b = caveBounds(x + scroll, 26);
-        fish.push({
-          x,
-          y: rnd(b.top, b.bot),
-          label,
-          wordId: prompt.id,
-          correct: label === prompt.tgt,
-          vx: rnd(35, 55),
-          ph: rnd(0, 6.28),
-          lang: prompt.lang,
-          spoke: false,
-          hovered: false,
-          bt: rnd(0.1, 0.7),
-        });
-      });
+      fishTimer = 3.6;
+      const activeLabelCount = fish.filter((f) => f.kind !== "life").length;
+      if (activeLabelCount < 8 || (prompt && !hasTargetFishFor(prompt, 120))) {
+        spawnFishWave(W + 40, 140);
+      }
     }
 
     lifeTimer -= dt;
@@ -1362,15 +1647,6 @@ window.UnderwaterGame = (() => {
       f.y += Math.sin(f.ph) * 0.3;
       const fb = caveBounds(f.x + scroll, 20);
       f.y = Math.max(fb.top, Math.min(fb.bot, f.y));
-      if (f.lang === "en" && f.label) {
-        const over = Math.hypot(mouse.x - f.x, mouse.y - f.y) < 22;
-        if (over && !f.hovered) {
-          f.hovered = true;
-          speakWord(f.label);
-        } else if (!over) {
-          f.hovered = false;
-        }
-      }
       f.bt -= dt;
       if (f.bt <= 0) {
         f.bt = rnd(0.35, 0.8);
@@ -1388,6 +1664,7 @@ window.UnderwaterGame = (() => {
         continue;
       }
       if (Math.hypot(player.x - f.x, player.y - f.y) < player.r + 12) {
+        fish.splice(i, 1);
         if (f.kind === "life") {
           score += 50;
           spawnPopup(f.x, f.y - 20, "EXTRA LEBEN?", "#7effb2");
@@ -1396,22 +1673,19 @@ window.UnderwaterGame = (() => {
         } else if (f.correct) {
           score += 100;
           air = Math.min(AIR_MAX, air + AIR_REFILL);
-          if (f.lang === "en" && !f.spoke) speakWord(f.label);
-          recordSharedAnswer(f.wordId, true);
+          recordSharedAnswer(prompt ? prompt.id : f.wordId, true);
           spawnPopup(f.x, f.y - 20, "+100 & LUFT!", "#7effb2");
           sfx("correct");
-          newPrompt();
+          newPrompt({ preferOnScreen: true, announce: true });
         } else {
           score += 10;
           air = Math.max(0, air - AIR_PENALTY);
-          if (f.lang === "en" && !f.spoke) speakWord(f.label);
-          recordSharedAnswer(f.wordId, false);
+          recordSharedAnswer(prompt ? prompt.id : f.wordId, false);
           explodeAt(f.x, f.y);
           spawnPopup(f.x, f.y - 20, "FALSCH! -LUFT", "#ff6b81");
           sfx("wrong");
           armAir();
         }
-        fish.splice(i, 1);
       }
     }
 

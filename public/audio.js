@@ -135,21 +135,57 @@ function playSound(effect) {
   }
 }
 
+let activeDungeonUtterance = null;
+let dungeonSpeakTimer = null;
+
 function speakEnglish(text) {
-  if (!speechEnabled) return;
-  try {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
-    utterance.rate = 0.9;
-    const voice = window.speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith("en"));
-    if (voice) utterance.voice = voice;
-    utterance.onerror = event => {
-      if (event.error === "interrupted" || event.error === "canceled") return;
-      speechStatus.textContent = `Sprachausgabe nicht möglich: ${event.error}. Bitte eine englische Stimme im Browser oder Betriebssystem aktivieren.`;
+  if (!speechEnabled || !text) return;
+  if (dungeonSpeakTimer !== null) {
+    clearTimeout(dungeonSpeakTimer);
+    dungeonSpeakTimer = null;
+  }
+  const doSpeak = () => {
+    try {
+      const synth = window.speechSynthesis;
+      if (synth.paused) synth.resume();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.rate = 0.9;
+      const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+      const enVoices = voices.filter(item => item.lang && item.lang.toLowerCase().startsWith("en"));
+      const voice =
+        enVoices.find(item => item.localService && item.default) ||
+        enVoices.find(item => item.localService) ||
+        enVoices.find(item => item.default) ||
+        enVoices[0];
+      if (voice) utterance.voice = voice;
+      activeDungeonUtterance = utterance;
+      utterance.onend = () => {
+        if (activeDungeonUtterance === utterance) activeDungeonUtterance = null;
+      };
+      utterance.onerror = event => {
+        if (activeDungeonUtterance === utterance) activeDungeonUtterance = null;
+        if (event.error === "interrupted" || event.error === "canceled") return;
+        speechStatus.textContent = `Sprachausgabe nicht möglich: ${event.error}. Bitte eine englische Stimme im Browser oder Betriebssystem aktivieren.`;
+        speechStatus.hidden = false;
+      };
+      synth.speak(utterance);
+    } catch (error) {
+      speechStatus.textContent = `Sprachausgabe nicht möglich: ${error instanceof Error ? error.message : String(error)}`;
       speechStatus.hidden = false;
-    };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    }
+  };
+  try {
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      dungeonSpeakTimer = setTimeout(() => {
+        dungeonSpeakTimer = null;
+        doSpeak();
+      }, 60);
+    } else {
+      doSpeak();
+    }
   } catch (error) {
     speechStatus.textContent = `Sprachausgabe nicht möglich: ${error instanceof Error ? error.message : String(error)}`;
     speechStatus.hidden = false;
