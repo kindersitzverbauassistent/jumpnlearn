@@ -147,11 +147,22 @@ const wordEditor = document.getElementById("word-editor");
 const wordList = document.getElementById("word-list");
 const csvImportButton = document.getElementById("csv-import-button");
 const csvFile = document.getElementById("csv-file");
+const vocabDateFilterEl = document.getElementById("vocab-date-filter");
+const vocabDateRangeText = document.getElementById("vocab-date-range-text");
+const vocabDateCount = document.getElementById("vocab-date-count");
+const vocabDateReset = document.getElementById("vocab-date-reset");
+const vocabDualSlider = document.getElementById("vocab-dual-slider");
+const vocabSliderFill = document.getElementById("vocab-slider-fill");
+const vocabDateFrom = document.getElementById("vocab-date-from");
+const vocabDateTo = document.getElementById("vocab-date-to");
+const vocabDateScale = document.getElementById("vocab-date-scale");
+const vocabDateNote = document.getElementById("vocab-date-note");
 const vocabScopeLearning = document.getElementById("vocab-scope-learning");
 const vocabScopeBase = document.getElementById("vocab-scope-base");
 const vocabLearningPane = document.getElementById("vocab-learning-pane");
 const vocabBasePane = document.getElementById("vocab-base-pane");
 const baseAdminStatus = document.getElementById("base-admin-status");
+const baseRepairBtn = document.getElementById("base-repair-btn");
 const baseSeedBtn = document.getElementById("base-seed-btn");
 const baseAuthBtn = document.getElementById("base-auth-btn");
 const baseWordEditor = document.getElementById("base-word-editor");
@@ -170,6 +181,7 @@ const highscoreScopeGlobal = document.getElementById("highscore-scope-global");
 const highscoreScopeLocal = document.getElementById("highscore-scope-local");
 const highscoreSubtitle = document.getElementById("highscore-subtitle");
 const cloudAuthStatus = document.getElementById("cloud-auth-status");
+const highscoreCleanupBtn = document.getElementById("highscore-cleanup-btn");
 const storageStatus = document.getElementById("storage-status");
 let dataWritable = true;
 let highscoreScope = "global";
@@ -262,6 +274,9 @@ function validAppData(data) {
     (data.vocabularyArchive == null || (Array.isArray(data.vocabularyArchive) &&
       data.vocabularyArchive.every(word => word && typeof word.id === "string" &&
         Number.isSafeInteger(word.right) && word.right >= 0 && Number.isSafeInteger(word.wrong) && word.wrong >= 0))) &&
+    (data.vocabDateFilter == null || (typeof data.vocabDateFilter === "object" &&
+      (data.vocabDateFilter.from == null || typeof data.vocabDateFilter.from === "string") &&
+      (data.vocabDateFilter.to == null || typeof data.vocabDateFilter.to === "string"))) &&
     validRun(data.run) &&
     (data.profiles === undefined || (Array.isArray(data.profiles) &&
       data.profiles.every(profile => profile && typeof profile.name === "string" && nameKey(profile.name) &&
@@ -356,34 +371,217 @@ if (dataWritable && appData.starterVocabularyVersion === undefined) {
   }
 }
 
+const DEFAULT_STARTER_CREATED_AT = "2026-11-22T09:42:45.438Z";
+
+function inferWordCreatedAt(word) {
+  if (word && typeof word.createdAt === "string" && !Number.isNaN(Date.parse(word.createdAt))) {
+    return word.createdAt;
+  }
+  if (word && typeof word.id === "string") {
+    const match = /^(?:base-fixed-|base-|local-|csv-)(\d{12,14})(?:-|$)/.exec(word.id);
+    if (match) {
+      const ms = Number.parseInt(match[1], 10);
+      if (Number.isFinite(ms) && ms > 1577836800000 && ms < 4102444800000) {
+        return new Date(ms).toISOString();
+      }
+    }
+    if (word.id.startsWith("starter-")) {
+      return DEFAULT_STARTER_CREATED_AT;
+    }
+  }
+  return DEFAULT_STARTER_CREATED_AT;
+}
+
+function wordDateKey(word) {
+  const date = new Date(inferWordCreatedAt(word));
+  if (Number.isNaN(date.getTime())) return DEFAULT_STARTER_CREATED_AT.slice(0, 10);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatGermanDate(dateKey) {
+  const parts = String(dateKey || "").split("-");
+  if (parts.length !== 3) return String(dateKey || "");
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+
+function formatShortGermanDate(dateKey, includeYear = false) {
+  const parts = String(dateKey || "").split("-");
+  if (parts.length !== 3) return String(dateKey || "");
+  return includeYear ? `${parts[2]}.${parts[1]}.${parts[0].slice(2)}` : `${parts[2]}.${parts[1]}.`;
+}
+
+function availableImportDates(words = appData.words) {
+  const set = new Set();
+  for (const word of words) {
+    set.add(wordDateKey(word));
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+function resolvedVocabDateFilter(words = appData.words) {
+  const dates = availableImportDates(words);
+  if (!dates.length) {
+    return { dates: [], fromIndex: 0, toIndex: 0, fromDate: null, toDate: null, active: false };
+  }
+  const saved = appData.vocabDateFilter;
+  let fromIndex = 0;
+  let toIndex = dates.length - 1;
+  if (saved && saved.from) {
+    const idx = dates.findIndex(d => d >= saved.from);
+    fromIndex = idx === -1 ? dates.length - 1 : idx;
+  }
+  if (saved && saved.to) {
+    let idx = -1;
+    for (let i = dates.length - 1; i >= 0; i--) {
+      if (dates[i] <= saved.to) { idx = i; break; }
+    }
+    toIndex = idx === -1 ? 0 : idx;
+  }
+  if (fromIndex > toIndex) {
+    fromIndex = toIndex;
+  }
+  const active = fromIndex > 0 || toIndex < dates.length - 1;
+  return {
+    dates,
+    fromIndex,
+    toIndex,
+    fromDate: dates[fromIndex],
+    toDate: dates[toIndex],
+    active
+  };
+}
+
+function wordsMatchingDateFilter(words = appData.words) {
+  const filter = resolvedVocabDateFilter(words);
+  if (!filter.active) return words;
+  return words.filter(word => {
+    const key = wordDateKey(word);
+    return key >= filter.fromDate && key <= filter.toDate;
+  });
+}
+
 function defaultStarterWordObjects() {
   return defaultWords.map(([german, english], index) => ({
     id: `starter-${index}`,
     german,
     english,
+    createdAt: DEFAULT_STARTER_CREATED_AT,
     right: 0,
     wrong: 0
   }));
 }
 
-function effectiveBaseWordObjects(data = appData) {
-  if (cloudBaseLoaded && cloudBaseWords.length >= 2) {
-    return cloudBaseWords.map(word => ({
+const DE_CSV_HEADERS = new Set(["deutsch", "german", "de"]);
+const EN_CSV_HEADERS = new Set(["englisch", "english", "en"]);
+
+function isVocabularyHeaderPair(german, english) {
+  const g = String(german || "").trim().toLocaleLowerCase();
+  const e = String(english || "").trim().toLocaleLowerCase();
+  return (DE_CSV_HEADERS.has(g) && EN_CSV_HEADERS.has(e)) || (EN_CSV_HEADERS.has(g) && DE_CSV_HEADERS.has(e));
+}
+
+function isSwappedImportWordId(id) {
+  return typeof id === "string" && (id.startsWith("base-1796061316942-") || id.startsWith("base-1796061316943-"));
+}
+
+function computeBaseVocabularyRepairPlan(words = cloudBaseWords) {
+  const cleanEnglish = new Set();
+  const existingIds = new Set();
+  for (const word of words) {
+    existingIds.add(word.id);
+    if (!isVocabularyHeaderPair(word.german, word.english) && !isSwappedImportWordId(word.id)) {
+      cleanEnglish.add(word.english.trim().toLocaleLowerCase());
+    }
+  }
+
+  const deleteIds = [];
+  const replacements = [];
+  for (const word of words) {
+    if (isVocabularyHeaderPair(word.german, word.english)) {
+      deleteIds.push(word.id);
+      continue;
+    }
+    if (isSwappedImportWordId(word.id)) {
+      deleteIds.push(word.id);
+      const newGerman = word.english.trim();
+      const newEnglish = word.german.trim();
+      const key = newEnglish.toLocaleLowerCase();
+      if (!newGerman || !newEnglish || cleanEnglish.has(key)) {
+        continue;
+      }
+      cleanEnglish.add(key);
+      let newId = word.id.replace(/^base-/, "base-fixed-");
+      while (existingIds.has(newId)) newId += "-1";
+      existingIds.add(newId);
+      replacements.push({
+        oldId: word.id,
+        id: newId,
+        german: newGerman,
+        english: newEnglish,
+        createdAt: inferWordCreatedAt(word)
+      });
+    }
+  }
+
+  return {
+    deleteIds,
+    replacements,
+    swappedCount: replacements.length,
+    removedOnlyCount: deleteIds.length - replacements.length
+  };
+}
+
+function normalizeBaseWordList(rawWords) {
+  const plan = computeBaseVocabularyRepairPlan(rawWords);
+  if (!plan.deleteIds.length) {
+    return rawWords.map(word => ({
       id: word.id,
       german: word.german,
       english: word.english,
+      createdAt: inferWordCreatedAt(word),
       right: 0,
       wrong: 0
     }));
   }
+  const deleteSet = new Set(plan.deleteIds);
+  const replacementByOldId = new Map(plan.replacements.map(item => [item.oldId, item]));
+  const normalized = [];
+  for (const word of rawWords) {
+    const replacement = replacementByOldId.get(word.id);
+    if (replacement) {
+      normalized.push({
+        id: replacement.id,
+        german: replacement.german,
+        english: replacement.english,
+        createdAt: replacement.createdAt,
+        right: 0,
+        wrong: 0
+      });
+    } else if (!deleteSet.has(word.id)) {
+      normalized.push({
+        id: word.id,
+        german: word.german,
+        english: word.english,
+        createdAt: inferWordCreatedAt(word),
+        right: 0,
+        wrong: 0
+      });
+    }
+  }
+  return normalized;
+}
+
+function effectiveBaseWordObjects(data = appData) {
+  if (cloudBaseLoaded && cloudBaseWords.length >= 2) {
+    const normalized = normalizeBaseWordList(cloudBaseWords);
+    if (normalized.length >= 2) return normalized;
+  }
   if (Array.isArray(data.baseWordsCache) && data.baseWordsCache.length >= 2) {
-    return data.baseWordsCache.map(word => ({
-      id: word.id,
-      german: word.german,
-      english: word.english,
-      right: 0,
-      wrong: 0
-    }));
+    const normalized = normalizeBaseWordList(data.baseWordsCache);
+    if (normalized.length >= 2) return normalized;
   }
   return defaultStarterWordObjects();
 }
@@ -457,6 +655,7 @@ function saveLocalVocabulary(localWords) {
 
 function validateWord(german, english, id = null) {
   if (!german || !english) return "Bitte beide Übersetzungen eingeben.";
+  if (isVocabularyHeaderPair(german, english)) return "Kopfzeilen wie Deutsch/Englisch können nicht als Vokabel gespeichert werden.";
   if (appData.words.some(word => word.id !== id && word.english.trim().toLocaleLowerCase() === english.toLocaleLowerCase())) {
     return "Diese englische Übersetzung ist bereits vorhanden.";
   }
@@ -465,6 +664,7 @@ function validateWord(german, english, id = null) {
 
 function validateBaseWord(german, english, id = null) {
   if (!german || !english) return "Bitte beide Übersetzungen eingeben.";
+  if (isVocabularyHeaderPair(german, english)) return "Kopfzeilen wie Deutsch/Englisch können nicht als Vokabel gespeichert werden.";
   if (cloudBaseWords.some(word => word.id !== id && word.english.trim().toLocaleLowerCase() === english.toLocaleLowerCase())) {
     return "Diese englische Übersetzung ist im Basiswortschatz bereits vorhanden.";
   }
@@ -484,16 +684,136 @@ function profileForName(name) {
   return appData.profiles.find(profile => nameKey(profile.name) === key);
 }
 
-function wordsForPlayer(name) {
+function wordsForPlayer(name, options = {}) {
   const profile = profileForName(name);
   const stats = new Map(profile ? profile.stats.map(item => [item.id, item]) : []);
-  return appData.words.map(word => {
+  const filtered = wordsMatchingDateFilter(appData.words);
+  const source = (!options.rawFilter && filtered.length < 2) ? appData.words : filtered;
+  return source.map(word => {
     const item = stats.get(word.id);
     return { ...word, right: item ? item.right : 0, wrong: item ? item.wrong : 0, category: item && item.category };
   });
 }
 
 let selectedName = (profileForName(appData.name) || { name: "" }).name;
+
+function setVocabDateFilterRange(fromDate, toDate, persist = true) {
+  const dates = availableImportDates(appData.words);
+  const isFullRange = !dates.length || (
+    (!fromDate || fromDate <= dates[0]) &&
+    (!toDate || toDate >= dates[dates.length - 1])
+  );
+  const nextFilter = isFullRange ? null : { from: fromDate, to: toDate };
+  if (persist && dataWritable) {
+    saveAppData({ ...appData, vocabDateFilter: nextFilter });
+  } else {
+    appData = { ...appData, vocabDateFilter: nextFilter };
+  }
+}
+
+function renderVocabDateFilter() {
+  if (!vocabDateFilterEl || !vocabDateFrom || !vocabDateTo) return;
+  const filter = resolvedVocabDateFilter(appData.words);
+  if (!filter.dates.length) {
+    vocabDateFilterEl.hidden = true;
+    return;
+  }
+  vocabDateFilterEl.hidden = false;
+  const maxIdx = Math.max(0, filter.dates.length - 1);
+  const matched = wordsMatchingDateFilter(appData.words);
+
+  if (vocabDateRangeText) {
+    if (!filter.active) {
+      vocabDateRangeText.textContent = filter.dates.length === 1
+        ? `Alle (${formatGermanDate(filter.fromDate)})`
+        : `Alle (${formatGermanDate(filter.fromDate)} – ${formatGermanDate(filter.toDate)})`;
+    } else if (filter.fromDate === filter.toDate) {
+      vocabDateRangeText.textContent = `Nur ${formatGermanDate(filter.fromDate)}`;
+    } else {
+      vocabDateRangeText.textContent = `${formatGermanDate(filter.fromDate)} – ${formatGermanDate(filter.toDate)}`;
+    }
+  }
+  if (vocabDateCount) {
+    vocabDateCount.textContent = `${matched.length} von ${appData.words.length} aktiv`;
+  }
+  if (vocabDateReset) {
+    vocabDateReset.hidden = !filter.active;
+  }
+
+  vocabDateFrom.min = "0";
+  vocabDateFrom.max = String(maxIdx);
+  vocabDateFrom.value = String(filter.fromIndex);
+  vocabDateFrom.disabled = maxIdx === 0;
+
+  vocabDateTo.min = "0";
+  vocabDateTo.max = String(maxIdx);
+  vocabDateTo.value = String(filter.toIndex);
+  vocabDateTo.disabled = maxIdx === 0;
+
+  if (filter.fromIndex === filter.toIndex && filter.fromIndex === maxIdx) {
+    vocabDateFrom.style.zIndex = "4";
+    vocabDateTo.style.zIndex = "3";
+  } else {
+    vocabDateFrom.style.zIndex = "3";
+    vocabDateTo.style.zIndex = "4";
+  }
+
+  if (vocabSliderFill) {
+    if (maxIdx === 0) {
+      vocabSliderFill.style.left = "0%";
+      vocabSliderFill.style.width = "100%";
+    } else {
+      const leftPct = (filter.fromIndex / maxIdx) * 100;
+      const widthPct = ((filter.toIndex - filter.fromIndex) / maxIdx) * 100;
+      vocabSliderFill.style.left = `${leftPct}%`;
+      vocabSliderFill.style.width = `${widthPct}%`;
+    }
+  }
+
+  if (vocabDateScale) {
+    vocabDateScale.replaceChildren();
+    const years = new Set(filter.dates.map(d => d.slice(0, 4)));
+    const includeYear = years.size > 1;
+    if (filter.dates.length <= 6) {
+      filter.dates.forEach((dateKey, idx) => {
+        const tick = document.createElement("button");
+        tick.type = "button";
+        tick.className = "vocab-date-tick";
+        if (idx >= filter.fromIndex && idx <= filter.toIndex) {
+          tick.classList.add("is-in-range");
+        }
+        tick.textContent = formatShortGermanDate(dateKey, includeYear);
+        tick.title = `Nur Vokabeln vom ${formatGermanDate(dateKey)} anzeigen`;
+        tick.addEventListener("click", () => {
+          if (filter.active && filter.fromDate === dateKey && filter.toDate === dateKey) {
+            setVocabDateFilterRange(null, null, true);
+          } else {
+            setVocabDateFilterRange(dateKey, dateKey, true);
+          }
+          renderMenu();
+        });
+        vocabDateScale.append(tick);
+      });
+    } else {
+      const startLabel = document.createElement("span");
+      startLabel.className = "vocab-date-scale-label";
+      startLabel.textContent = formatGermanDate(filter.dates[0]);
+      const endLabel = document.createElement("span");
+      endLabel.className = "vocab-date-scale-label";
+      endLabel.textContent = formatGermanDate(filter.dates[filter.dates.length - 1]);
+      vocabDateScale.append(startLabel, endLabel);
+    }
+  }
+
+  if (vocabDateNote) {
+    if (filter.active && matched.length < 2) {
+      vocabDateNote.textContent = "Hinweis: Für Spiele werden mindestens 2 Vokabeln benötigt – im Spiel wird daher der gesamte Wortschatz genutzt.";
+      vocabDateNote.hidden = false;
+    } else {
+      vocabDateNote.hidden = true;
+    }
+  }
+}
 
 function renderMenu() {
   profileSelect.replaceChildren();
@@ -512,8 +832,9 @@ function renderMenu() {
   setFileBusy(false);
   renderHighscores();
   renderBaseVocabulary();
+  renderVocabDateFilter();
   wordList.replaceChildren();
-  const words = wordsForPlayer(selectedName);
+  const words = wordsForPlayer(selectedName, { rawFilter: true });
   const localIds = new Set((appData.localWords || []).map(item => item.id));
   const categories = [["nochNicht", "Neu"], ["soLala", "Geht so lala"], ["sicher", "Geht super"]];
   categories.forEach(([key, label]) => {
@@ -603,7 +924,8 @@ function renderMenu() {
       } else {
         const origin = document.createElement("span");
         origin.className = "word-origin";
-        origin.textContent = cloudBaseLoaded && cloudBaseWords.length >= 2 ? "Basis · Online" : "Basis · Standard";
+        const baseTag = cloudBaseLoaded && cloudBaseWords.length >= 2 ? "Basis" : "Standard";
+        origin.textContent = `${baseTag} · ${formatGermanDate(wordDateKey(word))}`;
         row.append(origin);
       }
       section.append(row);
@@ -618,7 +940,7 @@ wordForm.addEventListener("submit", async event => {
   const english = englishInput.value.trim();
   const error = validateWord(german, english);
   if (error) { wordStatus.textContent = error; return; }
-  const word = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, german, english, right: 0, wrong: 0 };
+  const word = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, german, english, createdAt: new Date().toISOString(), right: 0, wrong: 0 };
   if (await saveLocalVocabulary([...(appData.localWords || []), word])) {
     wordForm.reset();
     wordStatus.textContent = "Eigene Vokabel lokal gespeichert.";
@@ -700,11 +1022,23 @@ function parseVocabularyCsv(text) {
   if (quoted) throw new Error(`Zeile ${rowLine}: Anführungszeichen nicht geschlossen.`);
   if (fields.length || value || closed) finishRow();
 
+  let swappedColumns = false;
   if (rows.length && rows[0].fields.length === 2) {
     const header = rows[0].fields.map(field => field.trim().toLocaleLowerCase());
-    if (["deutsch", "german", "de"].includes(header[0]) && ["englisch", "english", "en"].includes(header[1])) rows.shift();
+    if (DE_CSV_HEADERS.has(header[0]) && EN_CSV_HEADERS.has(header[1])) {
+      rows.shift();
+    } else if (EN_CSV_HEADERS.has(header[0]) && DE_CSV_HEADERS.has(header[1])) {
+      rows.shift();
+      swappedColumns = true;
+      rows.forEach(row => {
+        if (row.fields.length === 2) {
+          row.fields = [row.fields[1], row.fields[0]];
+        }
+      });
+    }
   }
   if (!rows.length) throw new Error("Die Datei enthält keine Vokabeln.");
+  rows.swappedColumns = swappedColumns;
   return rows;
 }
 
@@ -733,6 +1067,10 @@ csvFile.addEventListener("change", async () => {
       if (row.fields.length !== 2) throw new Error(`Zeile ${row.line}: Genau zwei Spalten sind erforderlich.`);
       const [german, english] = row.fields.map(field => field.trim());
       if (!german || !english) throw new Error(`Zeile ${row.line}: Beide Übersetzungen sind erforderlich.`);
+      if (isVocabularyHeaderPair(german, english)) {
+        skipped++;
+        return;
+      }
       if (german.length > 60 || english.length > 60 || german.includes("\n") || english.includes("\n")) {
         throw new Error(`Zeile ${row.line}: Übersetzungen müssen einzeilig und höchstens 60 Zeichen lang sein.`);
       }
@@ -745,9 +1083,10 @@ csvFile.addEventListener("change", async () => {
       let id = `csv-${Date.now()}-${index}`;
       while (ids.has(id)) id += "-1";
       ids.add(id);
-      imported.push({ id, german, english, right: 0, wrong: 0 });
+      imported.push({ id, german, english, createdAt: new Date().toISOString(), right: 0, wrong: 0 });
     });
-    const summary = `${imported.length} lokale Vokabel${imported.length === 1 ? "" : "n"} importiert; ${skipped} Duplikat${skipped === 1 ? "" : "e"} übersprungen.`;
+    const swapNote = rows.swappedColumns ? " (Spalten Englisch;Deutsch automatisch gedreht.)" : "";
+    const summary = `${imported.length} lokale Vokabel${imported.length === 1 ? "" : "n"} importiert; ${skipped} Duplikat${skipped === 1 ? "" : "e"} übersprungen.${swapNote}`;
     if (!imported.length) {
       wordStatus.textContent = summary;
     } else if (await saveLocalVocabulary([...(appData.localWords || []), ...imported])) {
@@ -846,23 +1185,44 @@ function renderHighscores() {
     }
   }
 
+  if (highscoreCleanupBtn) {
+    const bridge = window.CloudHighscores;
+    const isAdmin = Boolean(cloudUser && cloudUser.isAdmin);
+    const dupeCount = isGlobal && bridge && typeof bridge.getDuplicateHighscoreCount === "function"
+      ? bridge.getDuplicateHighscoreCount()
+      : 0;
+    highscoreCleanupBtn.hidden = !isAdmin || dupeCount === 0;
+    highscoreCleanupBtn.disabled = cloudBaseBusy;
+    highscoreCleanupBtn.textContent = `Alte Duplikate in DB bereinigen (${dupeCount})`;
+  }
+
   function renderHighscoreRows(listElement, emptyElement, entries, defaultEmptyText) {
     listElement.replaceChildren();
-    const ranked = [...(entries || [])].sort((a, b) => b.score - a.score || a.date.localeCompare(b.date));
+    const sorted = [...(entries || [])].sort((a, b) => b.score - a.score || a.date.localeCompare(b.date));
+    const seenNames = new Set();
+    const ranked = [];
+    for (const entry of sorted) {
+      const key = nameKey(entry.name || "");
+      if (!key || seenNames.has(key)) continue;
+      seenNames.add(key);
+      ranked.push(entry);
+    }
     emptyElement.textContent = isGlobal && !cloudLoaded && !cloudErrorMessage
       ? "Globale Bestenliste wird geladen …"
       : defaultEmptyText;
     emptyElement.hidden = ranked.length > 0;
     ranked.forEach(entry => {
       const row = document.createElement("li");
-      if (isGlobal && cloudUser && entry.ownerUid === cloudUser.uid) {
+      const isSelf = isGlobal && (
+        (cloudUser && entry.ownerUid === cloudUser.uid) ||
+        (selectedName && nameKey(entry.name) === nameKey(selectedName))
+      );
+      if (isSelf) {
         row.className = "highscore-self";
       }
       const name = document.createElement("span");
       const score = document.createElement("strong");
-      name.textContent = isGlobal && cloudUser && entry.ownerUid === cloudUser.uid
-        ? `${entry.name} (Du)`
-        : entry.name;
+      name.textContent = isSelf ? `${entry.name} (Du)` : entry.name;
       score.textContent = `${entry.score} ✦`;
       row.append(name, score);
       listElement.append(row);
@@ -876,7 +1236,8 @@ function renderHighscores() {
 }
 
 function missingStarterWordsForCloud() {
-  const existingEnglish = new Set(cloudBaseWords.map(w => w.english.trim().toLocaleLowerCase()));
+  const normalized = normalizeBaseWordList(cloudBaseWords);
+  const existingEnglish = new Set(normalized.map(w => w.english.trim().toLocaleLowerCase()));
   return defaultStarterWordObjects().filter(w => !existingEnglish.has(w.english.trim().toLocaleLowerCase()));
 }
 
@@ -894,9 +1255,22 @@ function renderBaseVocabulary() {
 
   const isAdmin = Boolean(cloudUser && cloudUser.isAdmin);
   const missingStarter = missingStarterWordsForCloud();
+  const repairPlan = computeBaseVocabularyRepairPlan(cloudBaseWords);
+  const needsRepair = cloudBaseLoaded && repairPlan.deleteIds.length > 0;
   if (baseWordEditor) {
     baseWordEditor.hidden = !isAdmin;
     baseWordEditor.disabled = cloudBaseBusy;
+  }
+  if (baseRepairBtn) {
+    baseRepairBtn.hidden = !isAdmin || !needsRepair;
+    baseRepairBtn.disabled = cloudBaseBusy;
+    if (repairPlan.swappedCount > 0 && repairPlan.removedOnlyCount > 0) {
+      baseRepairBtn.textContent = `Basiswortschatz reparieren (${repairPlan.swappedCount} tauschen, ${repairPlan.removedOnlyCount} entfernen)`;
+    } else if (repairPlan.swappedCount > 0) {
+      baseRepairBtn.textContent = `Vertauschte Vokabeln reparieren (${repairPlan.swappedCount})`;
+    } else {
+      baseRepairBtn.textContent = `Fehlerhafte Einträge entfernen (${repairPlan.removedOnlyCount})`;
+    }
   }
   if (baseSeedBtn) {
     baseSeedBtn.hidden = !isAdmin || missingStarter.length === 0;
@@ -921,10 +1295,14 @@ function renderBaseVocabulary() {
     baseAdminStatus.textContent = cloudBaseError;
   } else if (!cloudBaseLoaded) {
     baseAdminStatus.textContent = "Zentraler Basiswortschatz wird aus Firestore geladen …";
+  } else if (isAdmin && needsRepair) {
+    baseAdminStatus.textContent = `Admin aktiv · ${repairPlan.deleteIds.length} fehlerhafte Import-Einträge erkannt (${repairPlan.swappedCount} vertauscht, ${repairPlan.removedOnlyCount} doppelt/Kopfzeile) – jetzt mit 1 Klick reparierbar.`;
   } else if (isAdmin) {
     baseAdminStatus.textContent = `Admin aktiv · ${cloudBaseWords.length} Basisvokabel${cloudBaseWords.length === 1 ? "" : "n"} online gespeichert.`;
   } else if (cloudBaseWords.length === 0) {
     baseAdminStatus.textContent = "Online-Basiswortschatz ist noch leer – aktuell wird der lokale Standard-Wortschatz genutzt.";
+  } else if (needsRepair) {
+    baseAdminStatus.textContent = `Online aktiv · ${repairPlan.deleteIds.length} vertauschte Import-Einträge erkannt (im Spiel bereits geschützt – als Admin anmelden, um sie dauerhaft zu reparieren).`;
   } else {
     baseAdminStatus.textContent = `Online aktiv · ${cloudBaseWords.length} zentrale Basisvokabeln (nur Admin darf bearbeiten).`;
   }
@@ -1026,7 +1404,8 @@ function renderBaseVocabulary() {
       fields.append(deSpan, enSpan);
       const origin = document.createElement("span");
       origin.className = "word-origin";
-      origin.textContent = cloudBaseLoaded && cloudBaseWords.length > 0 ? "Online" : "Standard";
+      const statusLabel = cloudBaseLoaded && cloudBaseWords.length > 0 ? "Online" : "Standard";
+      origin.textContent = `${statusLabel} · ${formatGermanDate(wordDateKey(word))}`;
       row.append(fields, origin);
     }
 
@@ -1038,7 +1417,7 @@ function syncCachedBaseWords(words) {
   cloudBaseWords = words;
   cloudBaseLoaded = true;
   cloudBaseError = "";
-  const compact = words.map(w => ({ id: w.id, german: w.german, english: w.english }));
+  const compact = words.map(w => ({ id: w.id, german: w.german, english: w.english, createdAt: inferWordCreatedAt(w) }));
   const nextWords = rebuildEffectiveWords(appData.localWords || [], { ...appData, baseWordsCache: compact });
   if (dataWritable) {
     saveAppData({ ...appData, baseWordsCache: compact, words: nextWords });
@@ -1113,6 +1492,50 @@ if (highscoreScopeLocal) {
     renderHighscores();
   });
 }
+if (highscoreCleanupBtn) {
+  highscoreCleanupBtn.addEventListener("click", async () => {
+    const bridge = window.CloudHighscores;
+    if (!bridge || typeof bridge.cleanupDuplicateHighscores !== "function" || cloudBaseBusy) return;
+    cloudBaseBusy = true;
+    renderHighscores();
+    try {
+      const res = await bridge.cleanupDuplicateHighscores();
+      cloudErrorMessage = `Highscores bereinigt: ${res.migrated} eindeutige Bestwerte gesichert, ${res.deleted} alte Duplikate entfernt.`;
+    } catch (error) {
+      cloudErrorMessage = error instanceof Error ? error.message : "Bereinigung fehlgeschlagen.";
+    } finally {
+      cloudBaseBusy = false;
+      renderHighscores();
+    }
+  });
+}
+if (vocabDateFrom && vocabDateTo) {
+  const handleDateSlider = (changed, persist) => {
+    const dates = availableImportDates(appData.words);
+    if (!dates.length) return;
+    let fromIdx = Number.parseInt(vocabDateFrom.value, 10) || 0;
+    let toIdx = Number.parseInt(vocabDateTo.value, 10) || 0;
+    if (changed === "from" && fromIdx > toIdx) {
+      toIdx = fromIdx;
+      vocabDateTo.value = String(toIdx);
+    } else if (changed === "to" && toIdx < fromIdx) {
+      fromIdx = toIdx;
+      vocabDateFrom.value = String(fromIdx);
+    }
+    setVocabDateFilterRange(dates[fromIdx], dates[toIdx], persist);
+    renderMenu();
+  };
+  vocabDateFrom.addEventListener("input", () => handleDateSlider("from", false));
+  vocabDateFrom.addEventListener("change", () => handleDateSlider("from", true));
+  vocabDateTo.addEventListener("input", () => handleDateSlider("to", false));
+  vocabDateTo.addEventListener("change", () => handleDateSlider("to", true));
+}
+if (vocabDateReset) {
+  vocabDateReset.addEventListener("click", () => {
+    setVocabDateFilterRange(null, null, true);
+    renderMenu();
+  });
+}
 if (vocabScopeLearning) {
   vocabScopeLearning.addEventListener("click", () => {
     vocabScope = "learning";
@@ -1151,6 +1574,27 @@ async function toggleCloudAuth() {
 
 if (baseAuthBtn) {
   baseAuthBtn.addEventListener("click", toggleCloudAuth);
+}
+if (baseRepairBtn) {
+  baseRepairBtn.addEventListener("click", async () => {
+    const vocabApi = window.CloudVocabulary;
+    if (!vocabApi || !vocabApi.repairBaseWords || cloudBaseBusy) return;
+    const plan = computeBaseVocabularyRepairPlan(cloudBaseWords);
+    if (!plan.deleteIds.length) return;
+    cloudBaseBusy = true;
+    baseWordStatus.textContent = "Basiswortschatz wird in Firestore repariert …";
+    renderBaseVocabulary();
+    try {
+      const creates = plan.replacements.map(({ id, german, english }) => ({ id, german, english }));
+      await vocabApi.repairBaseWords(creates, plan.deleteIds);
+      baseWordStatus.textContent = `Basiswortschatz repariert: ${plan.swappedCount} Vokabel${plan.swappedCount === 1 ? "" : "n"} korrigiert (Deutsch/Englisch getauscht) und ${plan.removedOnlyCount} doppelte/Kopfzeilen-Einträge entfernt.`;
+    } catch (error) {
+      baseWordStatus.textContent = error instanceof Error ? error.message : "Reparatur fehlgeschlagen.";
+    } finally {
+      cloudBaseBusy = false;
+      renderBaseVocabulary();
+    }
+  });
 }
 if (baseSeedBtn) {
   baseSeedBtn.addEventListener("click", async () => {
@@ -1216,17 +1660,24 @@ if (baseCsvImportButton && baseCsvFile) {
       }
       const rows = parseVocabularyCsv(text);
       const entries = [];
+      let headerSkipped = 0;
       rows.forEach(row => {
         if (row.fields.length !== 2) throw new Error(`Zeile ${row.line}: Genau zwei Spalten sind erforderlich.`);
         const [german, english] = row.fields.map(field => field.trim());
         if (!german || !english) throw new Error(`Zeile ${row.line}: Beide Übersetzungen sind erforderlich.`);
+        if (isVocabularyHeaderPair(german, english)) {
+          headerSkipped++;
+          return;
+        }
         if (german.length > 60 || english.length > 60 || german.includes("\n") || english.includes("\n")) {
           throw new Error(`Zeile ${row.line}: Übersetzungen müssen einzeilig und höchstens 60 Zeichen lang sein.`);
         }
         entries.push({ german, english });
       });
       const result = await vocabApi.importBaseWords(entries);
-      baseWordStatus.textContent = `${result.added} Basisvokabeln online importiert; ${result.skipped} Duplikate übersprungen.`;
+      const totalSkipped = result.skipped + headerSkipped;
+      const swapNote = rows.swappedColumns ? " (Spalten Englisch;Deutsch automatisch gedreht.)" : "";
+      baseWordStatus.textContent = `${result.added} Basisvokabeln online importiert; ${totalSkipped} Duplikate übersprungen.${swapNote}`;
     } catch (error) {
       baseWordStatus.textContent = `CSV-Import fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`;
     } finally {

@@ -106,6 +106,7 @@
           </div>
           <div class="cloud-auth-bar" id="cloud-auth-bar">
             <p id="cloud-auth-status" class="cloud-auth-status" role="status" aria-live="polite">Globale Highscores werden automatisch gespeichert.</p>
+            <button type="button" id="highscore-cleanup-btn" class="cloud-auth-btn cloud-repair-btn" hidden>Duplikate in DB bereinigen</button>
           </div>
           <p id="highscore-subtitle" class="panel-copy">Live-Bestenliste aller Spielerinnen und Spieler.</p>
           <div class="highscore-block">
@@ -144,9 +145,30 @@
               <div class="csv-import">
                 <button type="button" id="csv-import-button">CSV lokal importieren</button>
                 <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
-                <span>Format: Deutsch;Englisch · UTF-8</span>
+                <span>Format: Deutsch;Englisch (oder Englisch;Deutsch mit Kopfzeile) · UTF-8</span>
               </div>
               <p id="word-status" class="form-status" role="status" aria-live="polite"></p>
+              <div id="vocab-date-filter" class="vocab-date-filter" hidden>
+                <div class="vocab-date-filter-head">
+                  <div class="vocab-date-filter-title">
+                    <span class="vocab-date-label">Importzeitraum</span>
+                    <strong id="vocab-date-range-text" class="vocab-date-range-text">Alle Daten</strong>
+                  </div>
+                  <div class="vocab-date-filter-meta">
+                    <span id="vocab-date-count" class="vocab-date-count"></span>
+                    <button type="button" id="vocab-date-reset" class="vocab-date-reset" hidden>Alle</button>
+                  </div>
+                </div>
+                <div class="vocab-dual-slider" id="vocab-dual-slider">
+                  <div class="vocab-slider-rail">
+                    <div class="vocab-slider-fill" id="vocab-slider-fill"></div>
+                  </div>
+                  <input type="range" id="vocab-date-from" class="vocab-range-input" min="0" max="0" step="1" value="0" aria-label="Vokabeln ab Importdatum">
+                  <input type="range" id="vocab-date-to" class="vocab-range-input" min="0" max="0" step="1" value="0" aria-label="Vokabeln bis Importdatum">
+                </div>
+                <div class="vocab-date-scale" id="vocab-date-scale"></div>
+                <p id="vocab-date-note" class="vocab-date-note" hidden></p>
+              </div>
               <div class="word-head"><span>Deutsch / Englisch</span><span>Richtig / Falsch · Herkunft</span></div>
               <div id="word-list" class="word-list"></div>
             </fieldset>
@@ -156,6 +178,7 @@
             <div class="cloud-auth-bar" id="base-admin-bar">
               <p id="base-admin-status" class="cloud-auth-status" role="status" aria-live="polite">Basiswortschatz wird geladen …</p>
               <div class="base-admin-actions">
+                <button type="button" id="base-repair-btn" class="cloud-auth-btn cloud-repair-btn" hidden>Basiswortschatz reparieren</button>
                 <button type="button" id="base-seed-btn" class="cloud-auth-btn" hidden>Startwortschatz hochladen</button>
                 <button type="button" id="base-auth-btn" class="cloud-auth-btn" hidden>Admin-Anmeldung</button>
               </div>
@@ -169,7 +192,7 @@
               <div class="csv-import">
                 <button type="button" id="base-csv-import-button">CSV in Basiswortschatz importieren</button>
                 <input id="base-csv-file" type="file" accept=".csv,text/csv" hidden>
-                <span>Gilt zentral für alle Nutzer</span>
+                <span>Gilt zentral für alle Nutzer · Deutsch;Englisch oder Englisch;Deutsch (mit Kopfzeile)</span>
               </div>
             </fieldset>
             <p id="base-word-status" class="form-status" role="status" aria-live="polite"></p>

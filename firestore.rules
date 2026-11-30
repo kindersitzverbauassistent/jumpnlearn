@@ -35,11 +35,13 @@ service cloud.firestore {
         && request.auth.token.email == 'ahuf77@gmail.com';
     }
 
-    // Allows {uid}_{game} or {uid}_{game}_{profileSlug} so shared devices can store separate profile scores safely
-    function isValidHighscoreSlot(scoreId, uid, game) {
-      let base = uid + '_' + game;
-      return scoreId == base
-        || (scoreId.size() > base.size() + 1 && scoreId[0 : base.size() + 1] == base + '_');
+    // Deterministic 1-doc-per-(game, normalized player name) slot: {game}_p{hash}
+    function isValidHighscoreSlot(scoreId, game) {
+      let prefix = game + '_p';
+      return scoreId.size() > prefix.size()
+        && scoreId.size() <= 40
+        && scoreId[0 : prefix.size()] == prefix
+        && scoreId.matches('^(dungeon|underwater)_p[a-z0-9]+$');
     }
 
     // Pillar 2: Validation Blueprint matching firebase-blueprint.json HighscoreEntry
@@ -50,7 +52,6 @@ service cloud.firestore {
         && data.ownerUid.size() >= 1
         && data.ownerUid.size() <= 128
         && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.ownerUid == request.auth.uid
         && data.playerName is string
         && data.playerName.size() >= 1
         && data.playerName.size() <= 30
@@ -68,12 +69,12 @@ service cloud.firestore {
     }
 
     function isScoreImproveAction() {
-      return existing().ownerUid == request.auth.uid
-        && incoming().ownerUid == existing().ownerUid
+      return incoming().ownerUid == existing().ownerUid
         && incoming().game == existing().game
         && incoming().isPublic == existing().isPublic
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && incoming().playerName.lower() == existing().playerName.lower()
         && incoming().score > existing().score;
     }
 
@@ -101,29 +102,30 @@ service cloud.firestore {
     match /highscores/{scoreId} {
       // Public leaderboard reads with explicit resource.data boundary enforcement (no PII stored)
       allow get: if isValidId(scoreId)
-        && (resource == null || existing().isPublic == true || (isSignedIn() && existing().ownerUid == request.auth.uid));
+        && (resource == null || existing().isPublic == true || (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin());
 
       allow list: if resource.data.isPublic == true
-        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+        || (isSignedIn() && resource.data.ownerUid == request.auth.uid)
+        || isAdmin();
 
-      // Players (anonymous or Google-authenticated) can save their own highscores
+      // One canonical highscore document per normalized player name per game; only overwritten on strictly higher score
       allow create: if isSignedIn()
         && isValidId(scoreId)
         && isValidHighscore(incoming())
-        && isValidHighscoreSlot(scoreId, request.auth.uid, incoming().game)
+        && incoming().ownerUid == request.auth.uid
+        && isValidHighscoreSlot(scoreId, incoming().game)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isSignedIn()
         && isValidId(scoreId)
         && isValidHighscore(incoming())
-        && isValidHighscoreSlot(scoreId, request.auth.uid, incoming().game)
+        && isValidHighscoreSlot(scoreId, incoming().game)
         && isScoreImproveAction()
         && incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'score', 'updatedAt']);
 
-      allow delete: if isSignedIn()
-        && isValidId(scoreId)
-        && existing().ownerUid == request.auth.uid;
+      allow delete: if isValidId(scoreId)
+        && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
     }
 
     match /baseVocabulary/{wordId} {

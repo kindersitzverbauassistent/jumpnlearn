@@ -106,7 +106,7 @@
       "schema": {
         "$ref": "#/entities/HighscoreEntry"
       },
-      "description": "Public highscores keyed by {ownerUid}_{game}_{profileSlug} so each browser profile stores its own best score per game without requiring Google login."
+      "description": "Public highscores keyed deterministically by {game}_{profileSlug} (one document per normalized player name per game), only overwritten when the new score is strictly higher."
     },
     "/baseVocabulary/{wordId}": {
       "schema": {

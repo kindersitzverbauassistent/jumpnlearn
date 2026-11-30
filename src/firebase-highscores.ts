@@ -43,6 +43,7 @@ export interface CloudBaseWord {
   id: string;
   german: string;
   english: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -186,6 +187,29 @@ let cachedHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighsco
   dungeon: [],
   underwater: [],
 };
+let rawCloudHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[] } = {
+  dungeon: [],
+  underwater: [],
+};
+
+function canonicalHighscoreId(game: GameMode, playerName: string): string {
+  return `${game}_${profileSlotSlug(playerName)}`;
+}
+
+function deduplicateHighscores(entries: CloudHighscoreEntry[]): CloudHighscoreEntry[] {
+  const byBest = (a: CloudHighscoreEntry, b: CloudHighscoreEntry) =>
+    b.score - a.score || a.date.localeCompare(b.date);
+  const sorted = [...entries].sort(byBest);
+  const seenNames = new Set<string>();
+  const unique: CloudHighscoreEntry[] = [];
+  for (const entry of sorted) {
+    const key = entry.name.trim().toLocaleLowerCase();
+    if (!key || seenNames.has(key)) continue;
+    seenNames.add(key);
+    unique.push(entry);
+  }
+  return unique;
+}
 
 let cachedBaseWords: CloudBaseWord[] = [];
 let anonymousAuthDisabled = false;
@@ -246,6 +270,8 @@ export interface CloudHighscoresApi {
     onError?: (message: string) => void,
   ) => () => void;
   submitHighscore: (game: GameMode, rawPlayerName: string, rawScore: number) => Promise<boolean>;
+  getDuplicateHighscoreCount: () => number;
+  cleanupDuplicateHighscores: () => Promise<{ migrated: number; deleted: number }>;
 }
 
 export interface CloudVocabularyApi {
@@ -260,6 +286,10 @@ export interface CloudVocabularyApi {
   importBaseWords: (
     entries: Array<{ id?: string; german: string; english: string }>,
   ) => Promise<{ added: number; skipped: number }>;
+  repairBaseWords: (
+    creates: Array<{ id: string; german: string; english: string }>,
+    deleteIds: string[],
+  ) => Promise<{ created: number; deleted: number }>;
 }
 
 const cloudHighscoresApi: CloudHighscoresApi = {
@@ -347,14 +377,10 @@ const cloudHighscoresApi: CloudHighscoresApi = {
             else underwater.push(entry);
           });
 
-          const byBest = (a: CloudHighscoreEntry, b: CloudHighscoreEntry) =>
-            b.score - a.score || a.date.localeCompare(b.date);
-          dungeon.sort(byBest);
-          underwater.sort(byBest);
-
+          rawCloudHighscores = { dungeon, underwater };
           cachedHighscores = {
-            dungeon: dungeon.slice(0, 20),
-            underwater: underwater.slice(0, 20),
+            dungeon: deduplicateHighscores(dungeon).slice(0, 20),
+            underwater: deduplicateHighscores(underwater).slice(0, 20),
           };
           onData(cachedHighscores);
         },
@@ -398,7 +424,17 @@ const cloudHighscoresApi: CloudHighscoresApi = {
     }
 
     const playerName = sanitizePlayerName(rawPlayerName, user.displayName || 'Spieler');
-    const scoreId = `${user.uid}_${game}_${profileSlotSlug(playerName)}`;
+    const normalizedName = playerName.trim().toLocaleLowerCase();
+
+    // Prevent writing if this player name already has an equal or higher score in any existing doc
+    const existingBestForName = rawCloudHighscores[game]
+      .filter((entry) => entry.name.trim().toLocaleLowerCase() === normalizedName)
+      .reduce((best, entry) => Math.max(best, entry.score), 0);
+    if (score <= existingBestForName) {
+      return false;
+    }
+
+    const scoreId = canonicalHighscoreId(game, playerName);
     const docPath = `highscores/${scoreId}`;
     const docRef = doc(db, 'highscores', scoreId);
 
@@ -442,6 +478,98 @@ const cloudHighscoresApi: CloudHighscoresApi = {
         handleFirestoreError(error, OperationType.CREATE, docPath);
       }
     }
+  },
+
+  getDuplicateHighscoreCount() {
+    let legacyOrDupes = 0;
+    for (const game of ['dungeon', 'underwater'] as const) {
+      for (const entry of rawCloudHighscores[game]) {
+        const expectedId = canonicalHighscoreId(game, entry.name);
+        if (entry.id !== expectedId) {
+          legacyOrDupes++;
+        }
+      }
+    }
+    return legacyOrDupes;
+  },
+
+  async cleanupDuplicateHighscores() {
+    const user = requireAdminUser();
+    const deleteIds: string[] = [];
+    const toUpsert: Array<{ id: string; game: GameMode; name: string; score: number; existsCanonical: boolean; existingCanonicalScore: number }> = [];
+
+    for (const game of ['dungeon', 'underwater'] as const) {
+      const rawList = rawCloudHighscores[game];
+      const byId = new Map(rawList.map((e) => [e.id, e]));
+      const bestByName = deduplicateHighscores(rawList);
+
+      for (const entry of rawList) {
+        const expectedId = canonicalHighscoreId(game, entry.name);
+        if (entry.id !== expectedId) {
+          deleteIds.push(entry.id);
+        }
+      }
+
+      for (const best of bestByName) {
+        const expectedId = canonicalHighscoreId(game, best.name);
+        const existingCanonical = byId.get(expectedId);
+        if (!existingCanonical) {
+          toUpsert.push({
+            id: expectedId,
+            game,
+            name: sanitizePlayerName(best.name),
+            score: sanitizeScore(best.score),
+            existsCanonical: false,
+            existingCanonicalScore: 0,
+          });
+        } else if (best.score > existingCanonical.score) {
+          toUpsert.push({
+            id: expectedId,
+            game,
+            name: sanitizePlayerName(best.name),
+            score: sanitizeScore(best.score),
+            existsCanonical: true,
+            existingCanonicalScore: existingCanonical.score,
+          });
+        }
+      }
+    }
+
+    if (!deleteIds.length && !toUpsert.length) {
+      return { migrated: 0, deleted: 0 };
+    }
+
+    const batch = writeBatch(db);
+    for (const item of toUpsert) {
+      const ref = doc(db, 'highscores', item.id);
+      if (item.existsCanonical) {
+        batch.update(ref, {
+          playerName: item.name,
+          score: item.score,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(ref, {
+          ownerUid: user.uid,
+          playerName: item.name,
+          game: item.game,
+          score: item.score,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    for (const id of deleteIds) {
+      batch.delete(doc(db, 'highscores', id));
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'highscores');
+    }
+
+    return { migrated: toUpsert.length, deleted: deleteIds.length };
   },
 };
 
@@ -488,6 +616,7 @@ const cloudVocabularyApi: CloudVocabularyApi = {
               id: docSnap.id,
               german,
               english,
+              createdAt: formatTimestampIso(data.createdAt || data.updatedAt),
               updatedAt: formatTimestampIso(data.updatedAt || data.createdAt),
             });
           });
@@ -545,11 +674,13 @@ const cloudVocabularyApi: CloudVocabularyApi = {
       handleFirestoreError(error, OperationType.CREATE, docPath);
     }
 
+    const nowIso = new Date().toISOString();
     return {
       id: wordId,
       german,
       english,
-      updatedAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
   },
 
@@ -642,6 +773,62 @@ const cloudVocabularyApi: CloudVocabularyApi = {
     }
 
     return { added: toWrite.length, skipped };
+  },
+
+  async repairBaseWords(creates, deleteIds) {
+    const user = requireAdminUser();
+    const ops: Array<
+      | { type: 'delete'; id: string }
+      | { type: 'create'; id: string; german: string; english: string }
+    > = [];
+
+    const seenDeletes = new Set<string>();
+    for (const rawId of deleteIds) {
+      if (!VALID_ID_REGEX.test(rawId) || rawId.length > 128 || seenDeletes.has(rawId)) continue;
+      seenDeletes.add(rawId);
+      ops.push({ type: 'delete', id: rawId });
+    }
+
+    const seenCreates = new Set<string>();
+    for (const item of creates) {
+      if (!VALID_ID_REGEX.test(item.id) || item.id.length > 128 || seenCreates.has(item.id)) continue;
+      const german = sanitizeWordText(item.german);
+      const english = sanitizeWordText(item.english);
+      if (!german || !english) continue;
+      seenCreates.add(item.id);
+      ops.push({ type: 'create', id: item.id, german, english });
+    }
+
+    const CHUNK_SIZE = 400;
+    let deleted = 0;
+    let created = 0;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const slice = ops.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of slice) {
+        if (op.type === 'delete') {
+          batch.delete(doc(db, 'baseVocabulary', op.id));
+          deleted++;
+        } else {
+          batch.set(doc(db, 'baseVocabulary', op.id), {
+            german: op.german,
+            english: op.english,
+            isActive: true,
+            updatedBy: user.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          created++;
+        }
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'baseVocabulary');
+      }
+    }
+
+    return { created, deleted };
   },
 };
 
