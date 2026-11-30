@@ -248,7 +248,7 @@ function resolveBossArrow(target) {
   }
   recordAnswer(current.word.id, correct, { name: playerName, index, score, correctCount, lifeQuarters, lastWordId });
   toast.textContent = correct
-    ? `✦ TREFFER · +${points} PUNKTE · ${lifeQuarters > previousLifeQuarters ? "+¼ LEBEN" : "LEBEN VOLL"}`
+    ? `✦ TREFFER · +${points} PUNKTE · ${lifeQuarters > previousLifeQuarters ? "+0,1 LEBEN" : "LEBEN VOLL"}`
     : "✹ FALSCHES SCHILD · −1 LEBEN";
   toast.hidden = false;
   toastTime = 3.5;

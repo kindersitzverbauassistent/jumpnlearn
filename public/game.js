@@ -57,17 +57,19 @@ const upperGap = 132;
 const segmentWidth = 1500;
 const decisionOffset = 850;
 const trapOffset = 1060;
-const threeChoiceBridgeStart = 260;
+const threeChoiceRampStart = 160;
+const threeChoiceBridgeStart = 390;
 const threeChoiceDecisionOffset = 980;
 const pitWidth = 180;
 const baseSpeed = 205;
 const pointsPerLevel = 1000;
-const threeChoiceLevel = 5;
-const maxLifeQuarters = 20;
+const lifeUnitsPerHeart = 10;
+const maxLifeQuarters = 5 * lifeUnitsPerHeart;
 const slowdownDuration = 4;
 const slowdownFactor = 0.65;
 const endlessAcceleration = 1;
 const maxLastChances = 3;
+const rescueQuestionsRequired = 3;
 let speed = baseSpeed;
 let slowdownRemaining = 0;
 const gravity = 1700;
@@ -84,7 +86,7 @@ let lastWordId = null;
 let recentWordIds = [];
 let playerName = "";
 let index = 0;
-let lifeQuarters = 12;
+let lifeQuarters = 3 * lifeUnitsPerHeart;
 let score = 0;
 let correctCount = 0;
 let state = "menu";
@@ -105,6 +107,7 @@ let defeatedBosses = [];
 let endlessElapsed = 0;
 let endlessStartSpeed = baseSpeed;
 let lastChancesRemaining = maxLastChances;
+let rescueCorrectCount = 0;
 let rescueWord = null;
 let rescueBossQuestionAnswered = false;
 
@@ -141,7 +144,7 @@ function movementFactor() {
 }
 
 function loseLife() {
-  lifeQuarters = Math.max(0, lifeQuarters - 4);
+  lifeQuarters = Math.max(0, lifeQuarters - lifeUnitsPerHeart);
   slowdownRemaining = slowdownDuration;
   speed = speedForScore(score) * movementFactor();
 }
@@ -204,11 +207,33 @@ function bridgeHeight(segment) {
   return floorAt(segment.base + 700) - upperGap;
 }
 
+function threeChoiceProbability(level) {
+  return Math.min(0.95, 0.12 + level * 0.08);
+}
+
+function threeChoiceRampSegmentAt(x) {
+  return segments.find(segment =>
+    segment.answers.length === 3 &&
+    x >= segment.base + threeChoiceRampStart &&
+    x <= segment.base + threeChoiceBridgeStart
+  ) || null;
+}
+
+function threeChoiceRampY(segment, x) {
+  const startX = segment.base + threeChoiceRampStart;
+  const endX = segment.base + threeChoiceBridgeStart;
+  const t = Math.max(0, Math.min(1, (x - startX) / (endX - startX)));
+  const startY = floorAt(startX);
+  const endY = bridgeHeight(segment);
+  return startY + (endY - startY) * t;
+}
+
 function nextWord() {
+  const lowLife = lifeQuarters <= 2 * lifeUnitsPerHeart;
   const categories = [
-    { weight: lifeQuarters <= 8 ? 65 : 70, words: [] },
-    { weight: lifeQuarters <= 8 ? 25 : 30, words: [] },
-    { weight: lifeQuarters <= 8 ? 10 : 0, words: [] }
+    { weight: lowLife ? 65 : 70, words: [] },
+    { weight: lowLife ? 25 : 30, words: [] },
+    { weight: lowLife ? 10 : 0, words: [] }
   ];
   const categoryIndex = { nochNicht: 0, soLala: 1, sicher: 2 };
   const words = wordsForPlayer(playerName);
@@ -250,7 +275,7 @@ function makeSegment(number) {
   };
   const germanAlternatives = distinctAlternatives("german");
   const englishAlternatives = distinctAlternatives("english");
-  const wantsThree = worldLevel >= threeChoiceLevel && englishAlternatives.length >= 2;
+  const wantsThree = number > 0 && englishAlternatives.length >= 2 && Math.random() < threeChoiceProbability(worldLevel);
   const englishQuestion = germanAlternatives.length > 0 && (!wantsThree || germanAlternatives.length >= 2) && Math.random() < 0.5;
   const alternatives = (englishQuestion ? germanAlternatives : englishAlternatives).slice();
   const answerKey = englishQuestion ? "german" : "english";
@@ -284,7 +309,7 @@ function makeSegment(number) {
 
 function pointsForAnswer(word, answerCount) {
   const points = { nochNicht: 100, soLala: 50, sicher: 10 }[wordCategory(word)];
-  return points * (worldLevel >= threeChoiceLevel && answerCount === 3 ? 2 : 1);
+  return points * (answerCount === 3 ? 2 : 1);
 }
 
 function segmentHazard(segment) {
@@ -311,9 +336,10 @@ function updateHud() {
   runCorrect.textContent = correctCount;
   runWrong.textContent = index - correctCount;
   scoreText.textContent = score;
-  const fraction = ["", "¼", "½", "¾"][lifeQuarters % 4];
-  livesText.textContent = `♥ ${Math.floor(lifeQuarters / 4)}${fraction}`;
-  livesText.setAttribute("aria-label", `${(lifeQuarters / 4).toLocaleString("de-DE")} Leben`);
+  const fullLives = Math.floor(lifeQuarters / lifeUnitsPerHeart);
+  const tenths = lifeQuarters % lifeUnitsPerHeart;
+  livesText.textContent = tenths === 0 ? `♥ ${fullLives}` : `♥ ${fullLives},${tenths}`;
+  livesText.setAttribute("aria-label", `${(lifeQuarters / lifeUnitsPerHeart).toLocaleString("de-DE")} Leben`);
   const currentQuestion = boss.active ? boss.question : activeSegment();
   if (!boss.active) {
     runInstructions.hidden = currentQuestion.answers.length === 3;
@@ -345,6 +371,7 @@ function startGame(run) {
   endlessElapsed = 0;
   endlessStartSpeed = baseSpeed;
   lastChancesRemaining = maxLastChances;
+  rescueCorrectCount = 0;
   rescueWord = null;
   lastChance.hidden = true;
   setMusicMode("normal");
@@ -433,7 +460,7 @@ function resolveChoice(segment, correct) {
   if (!correct) playSound("death");
   const hazardNames = { bridge: "DIE BRÜCKE BRICHT!", trapdoor: "DIE FALLTÜR ÖFFNET SICH!", dog: "DER WÄCHTERHUND!", boulder: "EIN ROLLSTEIN!", pendulum: "DAS PENDEL SCHWINGT!", flame: "DIE FEUERFALLE!", ceiling: "DIE DECKE SENKT SICH!", net: "EIN FANGNETZ!", sand: "EIN SANDSTURM!", lightning: "EIN BLITZ!", wave: "EINE WASSERWELLE!", vortex: "EIN MAGISCHER WIRBEL!" };
   toast.textContent = correct
-    ? `✦ RICHTIG · +${points} ${points === 1 ? "PUNKT" : "PUNKTE"} · ${lifeQuarters > previousLifeQuarters ? "+¼ LEBEN" : "LEBEN VOLL"}  ·  ${segment.word.german} = ${segment.word.english}`
+    ? `✦ RICHTIG · +${points} ${points === 1 ? "PUNKT" : "PUNKTE"} · ${lifeQuarters > previousLifeQuarters ? "+0,1 LEBEN" : "LEBEN VOLL"}  ·  ${segment.word.german} = ${segment.word.english}`
     : `✹ ${hazardNames[hazard]} · −1 LEBEN  ·  ${segment.word.german} = ${segment.word.english}`;
   toast.hidden = false;
   toastTime = 3.5;
@@ -450,6 +477,7 @@ function resolveChoice(segment, correct) {
 function endGame(bossQuestionAnswered = false) {
   if (lastChancesRemaining > 0) {
     rescueBossQuestionAnswered = bossQuestionAnswered;
+    rescueCorrectCount = 0;
     state = "lastChance";
     resetControls();
     questionBubble.hidden = true;
@@ -470,7 +498,8 @@ function endGame(bossQuestionAnswered = false) {
 
 function nextRescueQuestion() {
   rescueWord = nextWord();
-  lastChanceCount.textContent = `Noch ${lastChancesRemaining} ${lastChancesRemaining === 1 ? "Versuch" : "Versuche"} in diesem Abenteuer.`;
+  const questionStep = Math.min(rescueQuestionsRequired, rescueCorrectCount + 1);
+  lastChanceCount.textContent = `Frage ${questionStep} von ${rescueQuestionsRequired} · Noch ${lastChancesRemaining} ${lastChancesRemaining === 1 ? "Versuch" : "Versuche"} in diesem Abenteuer.`;
   lastChanceWord.textContent = rescueWord.german;
   lastChanceAnswer.value = "";
 }
@@ -497,14 +526,25 @@ lastChanceForm.addEventListener("submit", event => {
     lastChanceStatus.textContent = "Bitte gib eine englische Übersetzung ein.";
     return;
   }
-  lastChancesRemaining--;
   const correct = englishAnswerMatches(lastChanceAnswer.value, rescueWord.english);
-  if (correct) lifeQuarters = 4;
-  recordAnswer(rescueWord.id, correct, { name: playerName, index, score, correctCount, lifeQuarters, lastWordId });
   if (correct) {
+    rescueCorrectCount++;
+    const rescued = rescueCorrectCount >= rescueQuestionsRequired;
+    if (rescued) {
+      lastChancesRemaining--;
+      lifeQuarters = lifeUnitsPerHeart;
+    }
+    recordAnswer(rescueWord.id, true, { name: playerName, index, score, correctCount, lifeQuarters, lastWordId });
+    playSound("correct");
+    if (!rescued) {
+      const remainingWords = rescueQuestionsRequired - rescueCorrectCount;
+      lastChanceStatus.textContent = `✓ Richtig (${rescueCorrectCount}/${rescueQuestionsRequired})! Noch ${remainingWords} ${remainingWords === 1 ? "Wort" : "Wörter"}.`;
+      nextRescueQuestion();
+      lastChanceAnswer.focus({ preventScroll: true });
+      return;
+    }
     lastChance.hidden = true;
     setMusicMode("normal");
-    playSound("correct");
     if (boss.active) {
       state = "boss";
       boss.fireballs = [];
@@ -521,13 +561,17 @@ lastChanceForm.addEventListener("submit", event => {
     }
     updateOrientation();
     if (!orientationPaused) canvas.focus({ preventScroll: true });
-  } else if (lastChancesRemaining > 0) {
-    lastChanceStatus.textContent = `Leider falsch. Richtig war: ${rescueWord.english}.`;
-    nextRescueQuestion();
-    lastChanceAnswer.focus({ preventScroll: true });
   } else {
-    lastChance.hidden = true;
-    finishGame(rescueWord.english);
+    lastChancesRemaining--;
+    recordAnswer(rescueWord.id, false, { name: playerName, index, score, correctCount, lifeQuarters, lastWordId });
+    if (lastChancesRemaining > 0) {
+      lastChanceStatus.textContent = `Leider falsch. Richtig war: ${rescueWord.english}.`;
+      nextRescueQuestion();
+      lastChanceAnswer.focus({ preventScroll: true });
+    } else {
+      lastChance.hidden = true;
+      finishGame(rescueWord.english);
+    }
   }
 });
 
@@ -610,14 +654,21 @@ function setControl(control, pressed) {
       player.scaleY = 1.22;
       spawnDungeonParticles(player.x + player.width / 2, player.y + player.height, 7, ["#f5e3c8", "#d7ba95"], 85, 4.5, true);
       playSound("jump");
-    } else if (!locked && control === "down" && player.grounded && segments.some(segment =>
-      player.x + player.width > segment.base + (segment.answers.length === 3 ? threeChoiceBridgeStart : 620) &&
-      player.x < segment.base + 1330 &&
-      [bridgeHeight(segment), ...(segment.answers.length === 3 ? [bridgeHeight(segment) - upperGap] : [])]
-        .some(y => Math.abs(player.y + player.height - y) < 0.01))) {
-      player.y += 1;
-      player.grounded = false;
-      playSound("drop");
+    } else if (!locked && control === "down" && player.grounded) {
+      const center = player.x + player.width / 2;
+      const onBridge = segments.some(segment =>
+        player.x + player.width > segment.base + (segment.answers.length === 3 ? threeChoiceBridgeStart : 620) &&
+        player.x < segment.base + 1330 &&
+        [bridgeHeight(segment), ...(segment.answers.length === 3 ? [bridgeHeight(segment) - upperGap] : [])]
+          .some(y => Math.abs(player.y + player.height - y) < 0.5));
+      const rampSeg = threeChoiceRampSegmentAt(center);
+      const rampY = rampSeg ? threeChoiceRampY(rampSeg, center) : null;
+      const onRamp = rampY !== null && Math.abs(player.y + player.height - rampY) < 1 && rampY < floorAt(center) - 8;
+      if (onBridge || onRamp) {
+        player.y += onRamp ? 6 : 1;
+        player.grounded = false;
+        playSound("drop");
+      }
     }
   }
   controls[control] = pressed;
@@ -705,11 +756,19 @@ function update(dt) {
   speed = speedForScore(score) * factor;
   const previousX = player.x;
   const previousBottom = player.y + player.height;
-  const wasOnGround = player.grounded && Math.abs(previousBottom - floorAt(previousX + player.width / 2)) < 0.01;
+  const prevCenter = previousX + player.width / 2;
+  const prevRampSeg = threeChoiceRampSegmentAt(prevCenter);
+  const prevRampY = prevRampSeg ? threeChoiceRampY(prevRampSeg, prevCenter) : null;
+  const wasOnRamp = player.grounded && prevRampY !== null && Math.abs(previousBottom - prevRampY) < 1;
+  const wasOnGround = player.grounded && !wasOnRamp && Math.abs(previousBottom - floorAt(prevCenter)) < 1;
+  const wasAirborne = !player.grounded;
   player.x += speed * dt;
 
   if (state === "respawning") {
-    player.y = floorAt(player.x + player.width / 2) - player.height;
+    const respawnCenter = player.x + player.width / 2;
+    const respawnRampSeg = threeChoiceRampSegmentAt(respawnCenter);
+    const respawnSurface = respawnRampSeg ? threeChoiceRampY(respawnRampSeg, respawnCenter) : floorAt(respawnCenter);
+    player.y = respawnSurface - player.height;
     if (animationTime - respawnStarted >= 1.2) {
       state = "running";
       showQuestion();
@@ -744,40 +803,63 @@ function update(dt) {
     return;
   }
 
-  const floor = floorAt(player.x + player.width / 2);
-  if (wasOnGround) {
-    player.y = floor - player.height;
-    player.vy = 0;
+  const currCenter = player.x + player.width / 2;
+  const floor = floorAt(currCenter);
+  const currRampSeg = threeChoiceRampSegmentAt(currCenter);
+  const currRampY = currRampSeg ? threeChoiceRampY(currRampSeg, currCenter) : null;
+  if (wasOnRamp) {
+    if (currRampY !== null) {
+      player.y = currRampY - player.height;
+      player.vy = 0;
+      player.grounded = true;
+    } else if (currCenter > prevRampSeg.base + threeChoiceBridgeStart) {
+      player.y = bridgeHeight(prevRampSeg) - player.height;
+      player.vy = 0;
+      player.grounded = true;
+    } else {
+      player.y = floor - player.height;
+      player.vy = 0;
+      player.grounded = true;
+    }
+  } else if (wasOnGround) {
+    if (currRampY !== null) {
+      player.y = currRampY - player.height;
+      player.vy = 0;
+      player.grounded = true;
+    } else {
+      player.y = floor - player.height;
+      player.vy = 0;
+    }
   } else {
     player.vy += gravity * dt;
     player.y += player.vy * dt;
     player.grounded = false;
   }
-  if (!wasOnGround && player.vy >= 0) {
+  if (!wasOnGround && !wasOnRamp && player.vy >= 0) {
     const upper = segments.find(segment => player.x + player.width > segment.base + (segment.answers.length === 3 ? threeChoiceBridgeStart : 620) &&
       player.x < segment.base + 1330);
     const upperY = upper ? bridgeHeight(upper) : 0;
     const topY = upperY - upperGap;
     const middleBroken = upper && upper.activatedAt !== null && upper.choice === 0 &&
       upper.upperHazard === "bridge" && player.x >= upper.base + trapOffset;
+    const landOn = surfaceY => {
+      player.y = surfaceY - player.height;
+      player.vy = 0;
+      player.grounded = true;
+      if (wasAirborne) {
+        player.scaleX = 1.18;
+        player.scaleY = 0.84;
+        spawnDungeonParticles(currCenter, surfaceY, 6, ["#f5e3c8", "#d7ba95"], 75, 4, true);
+      }
+    };
     if (upper && upper.answers.length === 3 && previousBottom <= topY && player.y + player.height >= topY) {
-      player.y = topY - player.height;
-      player.vy = 0;
-      player.grounded = true;
-      player.scaleX = 1.18; player.scaleY = 0.84;
-      spawnDungeonParticles(player.x + player.width / 2, topY, 6, ["#f5e3c8", "#d7ba95"], 75, 4, true);
+      landOn(topY);
     } else if (upper && !middleBroken && previousBottom <= upperY && player.y + player.height >= upperY) {
-      player.y = upperY - player.height;
-      player.vy = 0;
-      player.grounded = true;
-      player.scaleX = 1.18; player.scaleY = 0.84;
-      spawnDungeonParticles(player.x + player.width / 2, upperY, 6, ["#f5e3c8", "#d7ba95"], 75, 4, true);
+      landOn(upperY);
+    } else if (currRampY !== null && previousBottom <= currRampY + 4 && player.y + player.height >= currRampY) {
+      landOn(currRampY);
     } else if (player.y + player.height >= floor) {
-      player.y = floor - player.height;
-      player.vy = 0;
-      player.grounded = true;
-      player.scaleX = 1.18; player.scaleY = 0.84;
-      spawnDungeonParticles(player.x + player.width / 2, floor, 6, ["#f5e3c8", "#d7ba95"], 75, 4, true);
+      landOn(floor);
     }
   }
 
@@ -1350,6 +1432,63 @@ function drawBridge(segment, top = false) {
   const x = segment.base + (segment.answers.length === 3 ? threeChoiceBridgeStart : 620);
   const end = segment.base + 1330;
   const upperY = bridgeHeight(segment) - (top ? upperGap : 0);
+  if (!top && segment.answers.length === 3) {
+    const rx1 = segment.base + threeChoiceRampStart;
+    const rx2 = x;
+    const ry1 = floorAt(rx1);
+    const ry2 = upperY;
+    // Wooden support posts under the middle-lane approach ramp
+    ctx.lineJoin = "round";
+    for (const frac of [0.38, 0.68, 0.94]) {
+      const sx = rx1 + (rx2 - rx1) * frac;
+      const sy = ry1 + (ry2 - ry1) * frac + 14;
+      const groundY = floorAt(sx);
+      if (groundY > sy + 4) {
+        ctx.fillStyle = "#5b4143";
+        ctx.fillRect(sx - 5, sy, 10, groundY - sy);
+        ctx.strokeStyle = "#1b1423";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 5, sy, 10, groundY - sy);
+      }
+    }
+    // Sloped ramp deck connecting ground seamlessly to the middle bridge
+    ctx.beginPath();
+    ctx.moveTo(rx1, ry1);
+    ctx.lineTo(rx2, ry2);
+    ctx.lineTo(rx2, ry2 + 20);
+    ctx.lineTo(rx1, ry1 + 20);
+    ctx.closePath();
+    ctx.fillStyle = "#604747";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(rx1, ry1);
+    ctx.lineTo(rx2, ry2);
+    ctx.lineTo(rx2, ry2 + 7);
+    ctx.lineTo(rx1, ry1 + 7);
+    ctx.closePath();
+    ctx.fillStyle = "#cc9a7b";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(rx1, ry1);
+    ctx.lineTo(rx2, ry2);
+    ctx.lineTo(rx2, ry2 + 20);
+    ctx.lineTo(rx1, ry1 + 20);
+    ctx.closePath();
+    ctx.strokeStyle = "#1b1423";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.strokeStyle = "#483335";
+    ctx.lineWidth = 2;
+    for (let i = 1; i < 6; i++) {
+      const f = i / 6;
+      const px = rx1 + (rx2 - rx1) * f;
+      const py = ry1 + (ry2 - ry1) * f;
+      ctx.beginPath();
+      ctx.moveTo(px, py + 7);
+      ctx.lineTo(px, py + 20);
+      ctx.stroke();
+    }
+  }
   const broken = !top && segment.upperHazard === "bridge" && segment.choice === 0 && segment.activatedAt !== null;
   const gap = segment.base + trapOffset;
   const spans = broken ? [[x, gap], [gap + pitWidth, end]] : [[x, end]];
@@ -1836,10 +1975,10 @@ function draw() {
     if (segment.lowerHazard === "vortex") drawVortexTrap(segment);
     const floor = floorAt(segment.base + 700);
     drawSign(segment.base + 680, floor - upperGap - 56, segment.answers[0], true, segment.base,
-      segment.answers.length === 3 ? "↑ MITTE" : "↑ OBEN");
+      segment.answers.length === 3 ? "→ MITTE" : "↑ OBEN");
     drawSign(segment.base + 680, floor - 70, segment.answers[1], false, segment.base + 1);
     if (segment.answers.length === 3) {
-      drawSign(segment.base + 680, floor - upperGap * 2 - 56, segment.answers[2], true, segment.base + 2, "↑↑ OBEN");
+      drawSign(segment.base + 680, floor - upperGap * 2 - 56, segment.answers[2], true, segment.base + 2, "↑ OBEN");
     }
   }
   drawRespawn();

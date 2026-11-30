@@ -1913,7 +1913,7 @@ startForm.addEventListener("submit", event => {
   const profile = profileForName(selectedName);
   if (!dataWritable || !profile) return;
   const name = profile.name;
-  const run = { name, index: 0, score: 0, correctCount: 0, lifeQuarters: 12, lastWordId: null };
+  const run = { name, index: 0, score: 0, correctCount: 0, lifeQuarters: 30, lastWordId: null };
   const profiles = appData.profiles.map(item => item === profile ? { ...item, run: null } : item);
   if (!saveAppData({ ...appData, name, profiles })) return;
   WortweltenFullscreen.enterIfMobile(true);
