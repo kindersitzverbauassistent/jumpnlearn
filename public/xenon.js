@@ -57,6 +57,7 @@ window.XenonGame = (() => {
   const MAX_LIVES = 5;
   const MAX_LAST_CHANCES = 3;
   const RESCUE_QUESTIONS_REQUIRED = 3;
+  const OVERDRIVE_DURATION = 4.5;
 
   const SECTORS = [
     {
@@ -270,14 +271,44 @@ window.XenonGame = (() => {
 
   /* ---------- High-Res Xenon 2 Sprite Loader & Transparent Cutout ---------- */
   const SPRITE_DEFS = {
-    player: { src: "./src/assets/images/xenon_sprite_player_1796473732066.jpg", maxDim: 384 },
-    mite:   { src: "./src/assets/images/xenon_sprite_mite_1796473733439.jpg",   maxDim: 288 },
-    beetle: { src: "./src/assets/images/xenon_sprite_beetle_1796473734767.jpg", maxDim: 320 },
-    jelly:  { src: "./src/assets/images/xenon_sprite_jelly_1796473735066.jpg",  maxDim: 320 },
-    turret: { src: "./src/assets/images/xenon_sprite_turret_1796473737439.jpg", maxDim: 256 },
-    boss:   { src: "./src/assets/images/xenon_sprite_boss_1796473736869.jpg",   maxDim: 512 },
+    player:  { src: "./src/assets/images/xenon_sprite_player_1796473732066.jpg",  maxDim: 384 },
+    mite:    { src: "./src/assets/images/xenon_sprite_mite_1796473733439.jpg",    maxDim: 288 },
+    beetle:  { src: "./src/assets/images/xenon_sprite_beetle_1796473734767.jpg",  maxDim: 320 },
+    jelly:   { src: "./src/assets/images/xenon_sprite_jelly_1796473735066.jpg",   maxDim: 320 },
+    turret:  { src: "./src/assets/images/xenon_sprite_turret_1796473737439.jpg",  maxDim: 256 },
+    boss:    { src: "./src/assets/images/xenon_sprite_boss_1796473736869.jpg",    maxDim: 512 },
+    capsule: { src: "./src/assets/images/xenon_sprite_capsule_1796474261505.jpg", maxDim: 480 },
+    wallPod: { src: "./src/assets/images/xenon_wall_edge_pod_1796474493615.jpg",  maxDim: 224 },
+    flora:   { src: "./src/assets/images/xenon_space_flora_1796474542908.jpg",    maxDim: 260 },
   };
   const SPRITES = Object.create(null);
+  let WALL_TEX = null;
+  let NEBULA_TEX = null;
+
+  function loadFullTexture(src, maxW, onReady) {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      try {
+        const sc = Math.min(1, maxW / (img.naturalWidth || maxW));
+        const cw = Math.max(32, Math.round((img.naturalWidth || maxW) * sc));
+        const ch = Math.max(32, Math.round((img.naturalHeight || maxW) * sc));
+        const c = document.createElement("canvas");
+        c.width = cw;
+        c.height = ch;
+        const cctx = c.getContext("2d");
+        cctx.imageSmoothingEnabled = true;
+        cctx.imageSmoothingQuality = "high";
+        cctx.drawImage(img, 0, 0, cw, ch);
+        onReady(c);
+      } catch {
+        /* fallback */
+      }
+    };
+    img.src = src;
+  }
+  loadFullTexture("./src/assets/images/xenon_wall_tile_1796474493265.jpg", 320, (c) => { WALL_TEX = c; });
+  loadFullTexture("./src/assets/images/xenon_bg_nebula_1796474543544.jpg", 540, (c) => { NEBULA_TEX = c; });
 
   function buildTransparentSprite(img, maxDim) {
     const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
@@ -697,92 +728,370 @@ window.XenonGame = (() => {
     }
   }
 
-  // Classic 16-step Amiga electro-bassline (Megablast-inspired D minor funk)
-  const BASS_STEPS = [73.42, 0, 73.42, 87.31, 0, 73.42, 110.0, 98.0, 73.42, 0, 65.41, 73.42, 87.31, 98.0, 110.0, 87.31];
-  const LEAD_STEPS = [293.66, 0, 349.23, 0, 440.0, 392.0, 349.23, 0, 293.66, 0, 261.63, 293.66, 349.23, 0, 523.25, 440.0];
+  /* ---------- Retro MIDI Space Synth (16-Bit Amiga / SC-55 Space Soundtrack) ---------- */
+  let bgmDelay = null;
+  let bgmDelaySend = null;
+  let noiseBufCache = null;
+  let nextNoteTime = 0;
 
-  function startBgm() {
-    if (bgmTimer || bgmMuted) return;
-    if (!ensureAC()) return;
+  function midiToFreq(note) {
+    return 440 * Math.pow(2, (note - 69) / 12);
+  }
+
+  function getNoiseBuffer() {
+    if (!AC) return null;
+    if (noiseBufCache && noiseBufCache.sampleRate === AC.sampleRate) return noiseBufCache;
+    const len = Math.floor(AC.sampleRate * 0.4);
+    const buf = AC.createBuffer(1, len, AC.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    noiseBufCache = buf;
+    return buf;
+  }
+
+  function ensureBgmBus() {
+    if (!ensureAC()) return false;
     if (!bgmGain) {
       bgmGain = AC.createGain();
       bgmGain.gain.value = 0.28;
       bgmGain.connect(AC.destination);
+
+      // Spacious retro space-echo bus (subtle 3/16th delay)
+      bgmDelay = AC.createDelay(0.6);
+      bgmDelay.delayTime.value = 0.24;
+      const fb = AC.createGain();
+      fb.gain.value = 0.24;
+      const dFilt = AC.createBiquadFilter();
+      dFilt.type = "lowpass";
+      dFilt.frequency.value = 2400;
+      const wet = AC.createGain();
+      wet.gain.value = 0.22;
+
+      bgmDelaySend = AC.createGain();
+      bgmDelaySend.gain.value = 1.0;
+      bgmDelaySend.connect(bgmDelay);
+      bgmDelay.connect(dFilt);
+      dFilt.connect(fb);
+      fb.connect(bgmDelay);
+      dFilt.connect(wet);
+      wet.connect(bgmGain);
     }
+    return true;
+  }
+
+  function schedKick(t, vol = 0.28) {
+    const o = AC.createOscillator();
+    const g = AC.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(145, t);
+    o.frequency.exponentialRampToValueAtTime(36, t + 0.11);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    o.connect(g);
+    g.connect(bgmGain);
+    o.start(t);
+    o.stop(t + 0.14);
+  }
+
+  function schedSnare(t, vol = 0.14) {
+    const buf = getNoiseBuffer();
+    if (buf) {
+      const src = AC.createBufferSource();
+      src.buffer = buf;
+      const bp = AC.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1900, t);
+      bp.Q.value = 0.9;
+      const g = AC.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(bgmGain);
+      src.start(t);
+      src.stop(t + 0.13);
+    }
+    // Snare body snap
+    const o = AC.createOscillator();
+    const g = AC.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(210, t);
+    o.frequency.exponentialRampToValueAtTime(110, t + 0.06);
+    g.gain.setValueAtTime(vol * 0.65, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    o.connect(g);
+    g.connect(bgmGain);
+    o.start(t);
+    o.stop(t + 0.08);
+  }
+
+  function schedHat(t, open = false, vol = 0.055) {
+    const buf = getNoiseBuffer();
+    if (!buf) return;
+    const src = AC.createBufferSource();
+    src.buffer = buf;
+    const hp = AC.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(6800, t);
+    const g = AC.createGain();
+    const dur = open ? 0.13 : 0.038;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(bgmGain);
+    src.start(t);
+    src.stop(t + dur + 0.01);
+  }
+
+  function schedMidiBass(t, midiNote, dur, vol = 0.2) {
+    const freq = midiToFreq(midiNote);
+    const o1 = AC.createOscillator();
+    const o2 = AC.createOscillator();
+    const filt = AC.createBiquadFilter();
+    const g = AC.createGain();
+    o1.type = "sawtooth";
+    o2.type = "square";
+    o1.frequency.setValueAtTime(freq, t);
+    o2.frequency.setValueAtTime(freq * 0.5, t); // sub-octave punch
+    filt.type = "lowpass";
+    filt.Q.value = 3.2;
+    filt.frequency.setValueAtTime(1050, t);
+    filt.frequency.exponentialRampToValueAtTime(210, t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o1.connect(filt);
+    o2.connect(filt);
+    filt.connect(g);
+    g.connect(bgmGain);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.02);
+    o2.stop(t + dur + 0.02);
+  }
+
+  function schedMidiArp(t, midiNote, dur, vol = 0.068) {
+    const freq = midiToFreq(midiNote);
+    const o = AC.createOscillator();
+    const filt = AC.createBiquadFilter();
+    const g = AC.createGain();
+    o.type = "square";
+    o.frequency.setValueAtTime(freq, t);
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(2800, t);
+    filt.frequency.exponentialRampToValueAtTime(900, t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(filt);
+    filt.connect(g);
+    g.connect(bgmGain);
+    if (bgmDelaySend) g.connect(bgmDelaySend);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function schedMidiLead(t, midiNote, dur, vol = 0.11) {
+    const freq = midiToFreq(midiNote);
+    const o1 = AC.createOscillator();
+    const o2 = AC.createOscillator();
+    const filt = AC.createBiquadFilter();
+    const g = AC.createGain();
+    o1.type = "sawtooth";
+    o2.type = "sawtooth";
+    o1.frequency.setValueAtTime(freq, t);
+    o2.frequency.setValueAtTime(freq * 1.005, t); // lush 90s MIDI synth brass detune
+    filt.type = "lowpass";
+    filt.Q.value = 2.0;
+    filt.frequency.setValueAtTime(420, t);
+    filt.frequency.linearRampToValueAtTime(2400, t + Math.min(0.055, dur * 0.35));
+    filt.frequency.exponentialRampToValueAtTime(750, t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.setValueAtTime(vol * 0.78, t + dur * 0.65);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o1.connect(filt);
+    o2.connect(filt);
+    filt.connect(g);
+    g.connect(bgmGain);
+    if (bgmDelaySend) g.connect(bgmDelaySend);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.02);
+    o2.stop(t + dur + 0.02);
+  }
+
+  function schedSpacePad(t, midiNotes, dur, vol = 0.042) {
+    const filt = AC.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(1150, t);
+    const g = AC.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.18);
+    g.gain.setValueAtTime(vol * 0.8, t + dur * 0.72);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    filt.connect(g);
+    g.connect(bgmGain);
+    for (const n of midiNotes) {
+      const o = AC.createOscillator();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(midiToFreq(n), t);
+      o.connect(filt);
+      o.start(t);
+      o.stop(t + dur + 0.04);
+    }
+  }
+
+  // 4-Bar Heroic Retro Space Progression: Dm7 -> Bbmaj7 -> C -> A7 (repeats A + B = 128 steps)
+  const SECTOR_CHORDS = [
+    [62, 65, 69, 72], // Dm7
+    [58, 62, 65, 69], // Bbmaj7
+    [60, 64, 67, 72], // C
+    [57, 61, 64, 67], // A7
+  ];
+  const SECTOR_BASS_ROOTS = [38, 34, 36, 33]; // D2, Bb1, C2, A1
+  const SECTOR_BASS_PAT = [0, -1, 12, 0, -1, 0, 7, 10, 0, -1, 12, 0, 7, 10, 12, 7];
+
+  // Section A & B Melodic MIDI Space Lead (16 steps per bar, 4 bars each)
+  const SECTOR_LEAD_A = [
+    [74, 0, 0, 77, 0, 76, 74, 0, 81, 0, 0, 79, 77, 0, 76, 0],
+    [74, 0, 70, 0, 74, 0, 77, 0, 81, 0, 79, 77, 74, 0, 0, 0],
+    [72, 0, 0, 76, 0, 79, 0, 84, 0, 83, 79, 0, 76, 0, 79, 0],
+    [81, 0, 79, 0, 76, 0, 73, 0, 76, 0, 79, 0, 81, 0, 0, 0],
+  ];
+  const SECTOR_LEAD_B = [
+    [86, 0, 84, 81, 0, 77, 81, 0, 84, 0, 81, 0, 77, 0, 74, 0],
+    [82, 0, 81, 77, 0, 74, 77, 0, 81, 0, 79, 77, 74, 0, 70, 0],
+    [84, 0, 83, 79, 0, 76, 79, 0, 84, 0, 86, 0, 88, 0, 84, 0],
+    [85, 0, 81, 0, 79, 0, 76, 0, 79, 81, 85, 0, 88, 0, 0, 0],
+  ];
+
+  // Boss Battle Progression (intense Phrygian space metal: Em -> F -> G -> B7)
+  const BOSS_CHORDS = [
+    [64, 67, 71, 76], // Em
+    [65, 69, 72, 77], // F
+    [67, 71, 74, 79], // G
+    [63, 66, 71, 75], // B7
+  ];
+  const BOSS_ROOTS = [40, 41, 43, 35]; // E2, F2, G2, B1
+  const BOSS_BASS_PAT = [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 7, 10, 12, 10];
+  const BOSS_LEAD = [
+    [76, 0, 77, 76, 0, 79, 0, 76, 83, 0, 81, 79, 77, 0, 76, 0],
+    [77, 0, 79, 77, 0, 81, 0, 77, 84, 0, 83, 81, 79, 0, 77, 0],
+    [79, 0, 81, 79, 0, 83, 0, 86, 0, 84, 83, 0, 81, 0, 79, 0],
+    [83, 0, 82, 0, 79, 0, 75, 0, 79, 82, 83, 0, 87, 0, 0, 0],
+  ];
+
+  // Crispin's Shop Groove (funky laid-back retro MIDI space cantina in Am7 -> Dm7 -> G7 -> Cmaj7)
+  const SHOP_CHORDS = [
+    [57, 60, 64, 67], // Am7
+    [62, 65, 69, 72], // Dm7
+    [55, 59, 62, 65], // G7
+    [60, 64, 67, 71], // Cmaj7
+  ];
+  const SHOP_ROOTS = [45, 38, 43, 36]; // A2, D2, G2, C2
+  const SHOP_BASS_PAT = [0, -1, -1, 0, -1, 7, -1, 10, 0, -1, 12, -1, 7, -1, 5, -1];
+  const SHOP_MELODY = [
+    [72, 0, 0, 76, 0, 79, 0, 0, 76, 0, 74, 0, 72, 0, 0, 0],
+    [74, 0, 0, 77, 0, 81, 0, 0, 79, 0, 77, 0, 74, 0, 0, 0],
+    [71, 0, 0, 74, 0, 77, 0, 0, 79, 0, 77, 0, 74, 0, 71, 0],
+    [72, 0, 0, 76, 0, 79, 0, 84, 0, 83, 79, 0, 76, 0, 0, 0],
+  ];
+
+  function scheduleBgmStep(stepIndex, t) {
+    const mode = state === "boss" || state === "bossWarn" ? "boss" : state === "shop" ? "shop" : "playing";
+    const step = stepIndex % 16;
+    const bar = Math.floor(stepIndex / 16) % 4;
+    const phrase = Math.floor(stepIndex / 64) % 2;
+
+    if (mode === "shop") {
+      // Groovy Xenon 2 Shop Cantina
+      if (step === 0 || step === 10) schedKick(t, 0.2);
+      if (step === 4 || step === 12) schedSnare(t, 0.09);
+      if (step % 2 === 0) schedHat(t, step === 6 || step === 14, 0.036);
+      if (step === 0 || step === 8) schedSpacePad(t, SHOP_CHORDS[bar], 0.85, 0.045);
+
+      const bp = SHOP_BASS_PAT[step];
+      if (bp >= 0) schedMidiBass(t, SHOP_ROOTS[bar] + bp, 0.2, 0.16);
+
+      const ml = SHOP_MELODY[bar][step];
+      if (ml > 0) schedMidiArp(t, ml, 0.22, 0.075);
+      return;
+    }
+
+    if (mode === "boss") {
+      // Intense 142 BPM Retro Boss Theme
+      if (step === 0 || step === 3 || step === 6 || step === 8 || step === 10 || step === 14) schedKick(t, 0.28);
+      if (step === 4 || step === 12) schedSnare(t, 0.16);
+      schedHat(t, step === 7 || step === 15, step % 2 === 1 ? 0.055 : 0.032);
+
+      if (step === 0) schedSpacePad(t, BOSS_CHORDS[bar], 1.5, 0.04);
+
+      const bp = BOSS_BASS_PAT[step];
+      if (bp >= 0) schedMidiBass(t, BOSS_ROOTS[bar] + bp, 0.11, 0.22);
+
+      // Driving 16th-note chiptune space arpeggio
+      const chord = BOSS_CHORDS[bar];
+      schedMidiArp(t, chord[step % chord.length] + (step >= 8 ? 12 : 0), 0.095, 0.058);
+
+      const ml = BOSS_LEAD[bar][step];
+      if (ml > 0) schedMidiLead(t, ml, 0.2, 0.115);
+      return;
+    }
+
+    // Heroic 126 BPM Retro MIDI Space Sector Theme
+    if (step === 0 || step === 6 || step === 8 || step === 10) schedKick(t, 0.25);
+    if (step === 4 || step === 12) schedSnare(t, 0.14);
+    if (step === 15 && bar === 3) schedSnare(t, 0.1); // bar-4 fill!
+    if (step % 2 === 1) schedHat(t, step === 7 || step === 15, 0.048);
+
+    // Warm deep-space pad chord on every bar downbeat
+    if (step === 0) schedSpacePad(t, SECTOR_CHORDS[bar], 1.85, 0.044);
+
+    // Funky octave-jumping Amiga/MIDI bassline
+    const bp = SECTOR_BASS_PAT[step];
+    if (bp >= 0) schedMidiBass(t, SECTOR_BASS_ROOTS[bar] + bp, 0.13, 0.2);
+
+    // Sparkling 16th-note space arpeggio
+    const arpChord = SECTOR_CHORDS[bar];
+    const arpIdx = [0, 1, 2, 3, 2, 1, 3, 2][step % 8];
+    schedMidiArp(t, arpChord[arpIdx] + (phrase === 1 && step % 4 === 0 ? 12 : 0), 0.1, 0.055);
+
+    // Dual-phrase 8-bar retro synth-brass space lead
+    const leadTable = phrase === 0 ? SECTOR_LEAD_A : SECTOR_LEAD_B;
+    const ln = leadTable[bar][step];
+    if (ln > 0) schedMidiLead(t, ln, 0.24, 0.105);
+  }
+
+  function startBgm() {
+    if (bgmTimer || bgmMuted) return;
+    if (!ensureBgmBus()) return;
     bgmGain.gain.setValueAtTime(0.28, AC.currentTime);
+    nextNoteTime = AC.currentTime + 0.05;
+
     bgmTimer = setInterval(() => {
-      if (bgmMuted || !isOpen || (state !== "playing" && state !== "boss" && state !== "bossWarn")) return;
+      if (bgmMuted || !isOpen) return;
+      if (state !== "playing" && state !== "boss" && state !== "bossWarn" && state !== "shop") {
+        if (AC) nextNoteTime = AC.currentTime + 0.05;
+        return;
+      }
       if (!ensureAC() || AC.state !== "running") return;
-      const t0 = AC.currentTime + 0.01;
-      const step = bgmStep % 16;
-      const bossBoost = state === "boss" ? 1.12 : 1.0;
 
-      // Punchy electro kick on 0, 4, 8, 10, 12
-      if (step === 0 || step === 4 || step === 8 || step === 10 || step === 12) {
-        const o = AC.createOscillator();
-        const g = AC.createGain();
-        o.type = "sine";
-        o.frequency.setValueAtTime(130, t0);
-        o.frequency.exponentialRampToValueAtTime(36, t0 + 0.11);
-        g.gain.setValueAtTime(0.24, t0);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
-        o.connect(g);
-        g.connect(bgmGain);
-        o.start(t0);
-        o.stop(t0 + 0.13);
+      // Prevent burst catch-up after tab switch
+      if (nextNoteTime < AC.currentTime - 0.15) {
+        nextNoteTime = AC.currentTime + 0.04;
       }
 
-      // Snappy retro hi-hat on off-beats
-      if (step % 2 === 1) {
-        const o = AC.createOscillator();
-        const g = AC.createGain();
-        o.type = "square";
-        o.frequency.setValueAtTime(2400 + (step % 4) * 350, t0);
-        g.gain.setValueAtTime(0.03, t0);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.035);
-        o.connect(g);
-        g.connect(bgmGain);
-        o.start(t0);
-        o.stop(t0 + 0.04);
-      }
+      const bpm = state === "boss" || state === "bossWarn" ? 142 : state === "shop" ? 104 : 126;
+      const stepDur = 60 / bpm / 4; // 16th note duration in seconds
 
-      // Funky sawtooth bassline
-      const bf = BASS_STEPS[step];
-      if (bf > 0) {
-        const o = AC.createOscillator();
-        const f = AC.createBiquadFilter();
-        const g = AC.createGain();
-        o.type = "sawtooth";
-        o.frequency.setValueAtTime(bf * bossBoost, t0);
-        f.type = "lowpass";
-        f.frequency.setValueAtTime(620, t0);
-        f.frequency.exponentialRampToValueAtTime(180, t0 + 0.14);
-        g.gain.setValueAtTime(0.16, t0);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
-        o.connect(f);
-        f.connect(g);
-        g.connect(bgmGain);
-        o.start(t0);
-        o.stop(t0 + 0.16);
+      while (nextNoteTime < AC.currentTime + 0.11) {
+        scheduleBgmStep(bgmStep, nextNoteTime);
+        nextNoteTime += stepDur;
+        bgmStep = (bgmStep + 1) % 128;
       }
-
-      // Synth stab lead every 2nd bar
-      const lf = LEAD_STEPS[step];
-      if (lf > 0 && Math.floor(bgmStep / 16) % 2 === 1) {
-        const o = AC.createOscillator();
-        const g = AC.createGain();
-        o.type = "triangle";
-        o.frequency.setValueAtTime(lf * bossBoost, t0);
-        g.gain.setValueAtTime(0.09, t0);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
-        o.connect(g);
-        g.connect(bgmGain);
-        o.start(t0);
-        o.stop(t0 + 0.15);
-      }
-
-      bgmStep++;
-    }, 145);
+    }, 30);
   }
 
   function stopBgm() {
@@ -893,7 +1202,7 @@ window.XenonGame = (() => {
   function firePlayerWeapons() {
     const rateScale = 1 - upgrades.fireRate * 0.14;
     const od = ship.overdriveTimer > 0;
-    const baseCd = Math.max(0.085, 0.2 * rateScale * (od ? 0.72 : 1));
+    const baseCd = Math.max(0.075, 0.2 * rateScale * (od ? 0.62 : 1));
     ship.fireCd = baseCd;
     sfx("shoot");
 
@@ -902,50 +1211,59 @@ window.XenonGame = (() => {
     const spd = 690 + upgrades.fireRate * 55;
     const cannonLv = Math.min(4, upgrades.cannon + (od ? 1 : 0));
 
-    if (cannonLv === 1) {
-      pBullets.push({ x: bx, y: by, vx: 0, vy: -spd, dmg: 1, kind: "laser", color: "#ffbe4f" });
+    if (od && ship.overdriveType === "plasma") {
+      // Superwaffe: Heavy Plasma Overdrive (pierces Boss armor!)
+      const pDmg = 3.8 + upgrades.cannon * 0.6;
+      pBullets.push({ x: bx - 10, y: by - 4, vx: -18, vy: -spd * 1.12, dmg: pDmg, kind: "plasma", color: "#5dffb8", superWeapon: true });
+      pBullets.push({ x: bx + 10, y: by - 4, vx: 18, vy: -spd * 1.12, dmg: pDmg, kind: "plasma", color: "#5dffb8", superWeapon: true });
+      pBullets.push({ x: bx - 22, y: by + 6, vx: -115, vy: -spd * 0.98, dmg: pDmg * 0.6, kind: "plasma", color: "#72f5ff", superWeapon: true });
+      pBullets.push({ x: bx + 22, y: by + 6, vx: 115, vy: -spd * 0.98, dmg: pDmg * 0.6, kind: "plasma", color: "#72f5ff", superWeapon: true });
+    } else if (cannonLv === 1) {
+      pBullets.push({ x: bx, y: by, vx: 0, vy: -spd, dmg: 1, kind: "laser", color: "#ffbe4f", superWeapon: od });
     } else if (cannonLv === 2) {
-      pBullets.push({ x: bx - 12, y: by + 4, vx: 0, vy: -spd, dmg: 1, kind: "laser", color: "#ffbe4f" });
-      pBullets.push({ x: bx + 12, y: by + 4, vx: 0, vy: -spd, dmg: 1, kind: "laser", color: "#ffbe4f" });
+      pBullets.push({ x: bx - 12, y: by + 4, vx: 0, vy: -spd, dmg: od ? 2.4 : 1, kind: od ? "plasma" : "laser", color: od ? "#72f5ff" : "#ffbe4f", superWeapon: od });
+      pBullets.push({ x: bx + 12, y: by + 4, vx: 0, vy: -spd, dmg: od ? 2.4 : 1, kind: od ? "plasma" : "laser", color: od ? "#72f5ff" : "#ffbe4f", superWeapon: od });
     } else if (cannonLv === 3) {
-      pBullets.push({ x: bx, y: by - 4, vx: 0, vy: -spd * 1.05, dmg: 1.25, kind: "plasma", color: "#72f5ff" });
-      pBullets.push({ x: bx - 15, y: by + 6, vx: -95, vy: -spd * 0.96, dmg: 1, kind: "laser", color: "#ffbe4f" });
-      pBullets.push({ x: bx + 15, y: by + 6, vx: 95, vy: -spd * 0.96, dmg: 1, kind: "laser", color: "#ffbe4f" });
+      pBullets.push({ x: bx, y: by - 4, vx: 0, vy: -spd * 1.05, dmg: od ? 3.2 : 1.25, kind: "plasma", color: "#72f5ff", superWeapon: od });
+      pBullets.push({ x: bx - 15, y: by + 6, vx: -95, vy: -spd * 0.96, dmg: od ? 2.2 : 1, kind: "laser", color: "#ffbe4f", superWeapon: od });
+      pBullets.push({ x: bx + 15, y: by + 6, vx: 95, vy: -spd * 0.96, dmg: od ? 2.2 : 1, kind: "laser", color: "#ffbe4f", superWeapon: od });
     } else {
-      pBullets.push({ x: bx - 9, y: by - 4, vx: -22, vy: -spd * 1.08, dmg: 1.4, kind: "plasma", color: "#72f5ff" });
-      pBullets.push({ x: bx + 9, y: by - 4, vx: 22, vy: -spd * 1.08, dmg: 1.4, kind: "plasma", color: "#72f5ff" });
-      pBullets.push({ x: bx - 22, y: by + 8, vx: -130, vy: -spd * 0.95, dmg: 1.1, kind: "laser", color: "#ff9b42" });
-      pBullets.push({ x: bx + 22, y: by + 8, vx: 130, vy: -spd * 0.95, dmg: 1.1, kind: "laser", color: "#ff9b42" });
+      pBullets.push({ x: bx - 9, y: by - 4, vx: -22, vy: -spd * 1.08, dmg: od ? 3.4 : 1.4, kind: "plasma", color: "#72f5ff", superWeapon: od });
+      pBullets.push({ x: bx + 9, y: by - 4, vx: 22, vy: -spd * 1.08, dmg: od ? 3.4 : 1.4, kind: "plasma", color: "#72f5ff", superWeapon: od });
+      pBullets.push({ x: bx - 22, y: by + 8, vx: -130, vy: -spd * 0.95, dmg: od ? 2.2 : 1.1, kind: "laser", color: "#ff9b42", superWeapon: od });
+      pBullets.push({ x: bx + 22, y: by + 8, vx: 130, vy: -spd * 0.95, dmg: od ? 2.2 : 1.1, kind: "laser", color: "#ff9b42", superWeapon: od });
     }
 
     // Xenon 2 Side Wing Blasters
-    const sideLv = upgrades.sideGuns + (od && ship.overdriveType === "side" ? 1 : 0);
+    const sideOd = od && ship.overdriveType === "side";
+    const sideLv = upgrades.sideGuns + (sideOd ? 2 : 0);
     if (sideLv >= 1) {
-      const sideDmg = 0.85 + sideLv * 0.25;
-      pBullets.push({ x: bx - 26, y: ship.y - 2, vx: -270, vy: -420, dmg: sideDmg, kind: "side", color: "#75ffb8" });
-      pBullets.push({ x: bx + 26, y: ship.y - 2, vx: 270, vy: -420, dmg: sideDmg, kind: "side", color: "#75ffb8" });
+      const sideDmg = sideOd ? 3.2 : 0.85 + sideLv * 0.25;
+      pBullets.push({ x: bx - 26, y: ship.y - 2, vx: sideOd ? -90 : -270, vy: -520, dmg: sideDmg, kind: sideOd ? "plasma" : "side", color: "#75ffb8", superWeapon: od });
+      pBullets.push({ x: bx + 26, y: ship.y - 2, vx: sideOd ? 90 : 270, vy: -520, dmg: sideDmg, kind: sideOd ? "plasma" : "side", color: "#75ffb8", superWeapon: od });
     }
     if (sideLv >= 3) {
-      pBullets.push({ x: bx - 28, y: ship.y + 4, vx: -420, vy: -200, dmg: 1, kind: "side", color: "#75ffb8" });
-      pBullets.push({ x: bx + 28, y: ship.y + 4, vx: 420, vy: -200, dmg: 1, kind: "side", color: "#75ffb8" });
+      pBullets.push({ x: bx - 28, y: ship.y + 4, vx: -360, vy: -260, dmg: sideOd ? 2.4 : 1, kind: "side", color: "#75ffb8", superWeapon: od });
+      pBullets.push({ x: bx + 28, y: ship.y + 4, vx: 360, vy: -260, dmg: sideOd ? 2.4 : 1, kind: "side", color: "#75ffb8", superWeapon: od });
     }
 
     // Xenon 2 Rear Tail Gun
     if (upgrades.rearGun >= 1) {
-      pBullets.push({ x: bx, y: ship.y + 24, vx: 0, vy: 520, dmg: 1 + upgrades.rearGun * 0.5, kind: "rear", color: "#ffa86b" });
+      pBullets.push({ x: bx, y: ship.y + 24, vx: 0, vy: 520, dmg: 1 + upgrades.rearGun * 0.5, kind: "rear", color: "#ffa86b", superWeapon: od });
     }
     if (upgrades.rearGun >= 2) {
-      pBullets.push({ x: bx - 10, y: ship.y + 22, vx: -130, vy: 490, dmg: 1, kind: "rear", color: "#ffa86b" });
-      pBullets.push({ x: bx + 10, y: ship.y + 22, vx: 130, vy: 490, dmg: 1, kind: "rear", color: "#ffa86b" });
+      pBullets.push({ x: bx - 10, y: ship.y + 22, vx: -130, vy: 490, dmg: 1, kind: "rear", color: "#ffa86b", superWeapon: od });
+      pBullets.push({ x: bx + 10, y: ship.y + 22, vx: 130, vy: 490, dmg: 1, kind: "rear", color: "#ffa86b", superWeapon: od });
     }
   }
 
   function fireHomingMissiles() {
-    const mLv = upgrades.missiles + (ship.overdriveTimer > 0 && ship.overdriveType === "homing" ? 1 : 0);
+    const homingOd = ship.overdriveTimer > 0 && ship.overdriveType === "homing";
+    const mLv = upgrades.missiles + (homingOd ? 2 : 0);
     if (mLv <= 0) return;
-    ship.missileCd = Math.max(0.55, 1.35 - mLv * 0.22);
+    ship.missileCd = homingOd ? 0.34 : Math.max(0.55, 1.35 - mLv * 0.22);
     sfx("missile");
-    const count = mLv >= 3 ? 2 : 1;
+    const count = homingOd || mLv >= 3 ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const side = count === 2 ? (i === 0 ? -1 : 1) : (Math.random() < 0.5 ? -1 : 1);
       pBullets.push({
@@ -953,10 +1271,11 @@ window.XenonGame = (() => {
         y: ship.y - 8,
         vx: side * 120,
         vy: -260,
-        dmg: 2.2 + mLv * 0.5,
+        dmg: homingOd ? 11.5 : 2.2 + mLv * 0.5,
         kind: "missile",
         color: "#ff725c",
         life: 3.2,
+        superWeapon: ship.overdriveTimer > 0,
       });
     }
   }
@@ -981,9 +1300,10 @@ window.XenonGame = (() => {
       }
     }
     if (boss && boss.hp > 0) {
-      boss.hp = Math.max(1, boss.hp - (14 + level * 3));
+      const bombDmg = Math.round(boss.maxHp * 0.14);
+      boss.hp = Math.max(1, boss.hp - bombDmg);
       boss.hitFlash = 0.25;
-      addPopup(boss.x, boss.y + 20, "MEGABLAST!", "#ffe478", 1.3);
+      addPopup(boss.x, boss.y + 20, `MEGABLAST! −${bombDmg}`, "#ffe478", 1.3);
     }
     showBanner("✦ MEGABLAST-BOMBE DETONIERT ✦", "#ffe478", 1.8);
   }
@@ -1172,14 +1492,14 @@ window.XenonGame = (() => {
       score += pts;
       credits += bonusCreds;
 
-      // Grant Bonus Weapon Overdrive + Bonus Life / Shield!
+      // Grant short-duration Superweapon Overdrive + Bonus Life / Shield!
       const weaponTypes = [
-        { type: "plasma", label: "BONUS-WAFFE: PLASMA-ÜBERLADUNG!" },
-        { type: "side", label: "BONUS-WAFFE: SEITEN-KANONEN!" },
-        { type: "homing", label: "BONUS-WAFFE: ZIEL-RAKETEN!" },
+        { type: "plasma", label: "SUPERWAFFE: PLASMA-ÜBERLADUNG!" },
+        { type: "side", label: "SUPERWAFFE: SEITEN-KANONEN!" },
+        { type: "homing", label: "SUPERWAFFE: ZIEL-RAKETEN!" },
       ];
       const chosenWep = weaponTypes[correctWords % weaponTypes.length];
-      ship.overdriveTimer = 11;
+      ship.overdriveTimer = OVERDRIVE_DURATION;
       ship.overdriveType = chosenWep.type;
 
       let lifeText = "+1 BONUS-LEBEN!";
@@ -1192,25 +1512,28 @@ window.XenonGame = (() => {
         lifeText = "+SCHILD & BOMBE!";
       }
 
-      // If fighting a boss, a right capsule also hits the boss with a bonus energy strike!
+      // If fighting a boss, a right capsule hits the boss with a heavy armor-piercing energy strike!
       if (state === "boss" && boss && boss.hp > 0) {
-        boss.hp = Math.max(1, boss.hp - 8);
-        boss.hitFlash = 0.25;
-        spawnExplosion(boss.x, boss.y + 15, ["#5dffb8", "#ffe478", "#ffffff"], 18, 220, false);
-        addPopup(boss.x, boss.y + 30, "VOKABEL-TREFFER!", "#6bffb8", 1.15);
+        const strikeDmg = Math.round(boss.maxHp * 0.1);
+        boss.hp = Math.max(1, boss.hp - strikeDmg);
+        boss.hitFlash = 0.3;
+        spawnExplosion(boss.x, boss.y + 15, ["#5dffb8", "#ffe478", "#ffffff"], 24, 240, false);
+        addPopup(boss.x, boss.y + 30, `VOKABEL-TREFFER! −${strikeDmg}`, "#6bffb8", 1.2);
       }
 
       spawnExplosion(cap.x, cap.y, ["#5dffb8", "#ffe478", "#7cf4ff", "#ffffff"], 26, 230, true);
       addPopup(cap.x, cap.y - 18, `✓ RICHTIG · +${pts}`, "#6bffb8", 1.15);
       addPopup(cap.x, cap.y + 12, lifeText, "#ffe478", 1.0);
-      showBanner(`✦ ${chosenWep.label} · ${lifeText} · +${bonusCreds}¤`, "#6bffb8", 3.1);
+      showBanner(`✦ ${chosenWep.label} · ${lifeText} · +${bonusCreds}¤`, "#6bffb8", 2.8);
 
       nextVocabPrompt(true);
-      capsuleWaveTimer = state === "boss" ? 5.0 : 3.2;
+      capsuleWaveTimer = state === "boss" ? 4.1 : 3.2;
     } else {
-      // WRONG CAPSULE -> SPECTACULAR EXPLOSION & DAMAGE!
+      // WRONG CAPSULE -> SPECTACULAR EXPLOSION, DAMAGE & STRIP SUPERWEAPON!
       wrongWords++;
       recordSharedVocab(cap.wordId, false);
+      ship.overdriveTimer = 0;
+      ship.overdriveType = "";
       sfx("wrongBoom");
       triggerShake(18, 0.65);
       flashColor = "#ff3b2f";
@@ -1223,7 +1546,7 @@ window.XenonGame = (() => {
 
       damagePlayer(true);
       nextVocabPrompt(true);
-      capsuleWaveTimer = state === "boss" ? 5.2 : 3.4;
+      capsuleWaveTimer = state === "boss" ? 4.3 : 3.4;
     }
   }
 
@@ -1362,7 +1685,7 @@ window.XenonGame = (() => {
 
   function spawnBoss() {
     const sec = currentSector();
-    const maxHp = 65 + (level - 1) * 32;
+    const maxHp = 650 + (level - 1) * 320;
     boss = {
       name: sec.bossName,
       type: sec.bossType,
@@ -1378,10 +1701,11 @@ window.XenonGame = (() => {
       fireCd: 1.4,
       specialCd: 3.4,
       hitFlash: 0,
+      armorHintCd: 0,
       dyingTimer: 0,
     };
     state = "boss";
-    capsuleWaveTimer = 3.8;
+    capsuleWaveTimer = 2.4;
   }
 
   function updateBoss(dt) {
@@ -1563,22 +1887,52 @@ window.XenonGame = (() => {
     shopLivesEl.textContent = `♥ ${lives}/${MAX_LIVES} · ✹ ${bombs}`;
     shopContinueBtn.textContent = `Weiter zu Sektor ${level + 1} →`;
 
+    const SHOP_ICONS = {
+      cannon: "⚡",
+      sideGuns: "⇹",
+      missiles: "⌖",
+      rearGun: "▼",
+      fireRate: "»",
+      shieldMax: "◈",
+      thrusters: "▲",
+      life: "♥",
+      bomb: "✹",
+    };
+
     shopGridEl.replaceChildren();
     for (const item of getShopItems()) {
       const maxed = item.level >= item.max;
       const canAfford = !maxed && credits >= item.cost;
 
       const card = document.createElement("div");
-      card.className = "xn-shop-card" + (maxed ? " is-maxed" : "");
+      card.className = "xn-shop-card" + (maxed ? " is-maxed" : canAfford ? " is-affordable" : "");
 
       const head = document.createElement("div");
       head.className = "xn-shop-card-head";
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "xn-shop-title-wrap";
+      const glyph = document.createElement("span");
+      glyph.className = "xn-shop-glyph";
+      glyph.setAttribute("aria-hidden", "true");
+      glyph.textContent = SHOP_ICONS[item.id] || "◆";
       const title = document.createElement("strong");
       title.textContent = item.name;
+      titleWrap.append(glyph, title);
+
       const lvl = document.createElement("span");
       lvl.className = "xn-shop-lvl";
-      lvl.textContent = item.consumable ? `${item.level}/${item.max}` : `Stufe ${item.level}/${item.max}`;
-      head.append(title, lvl);
+      lvl.textContent = item.consumable ? `${item.level}/${item.max}` : `ST.${item.level}/${item.max}`;
+      head.append(titleWrap, lvl);
+
+      // Xenon 2 segmented LED upgrade level meter
+      const leds = document.createElement("div");
+      leds.className = "xn-shop-leds";
+      leds.setAttribute("aria-hidden", "true");
+      for (let seg = 0; seg < item.max; seg++) {
+        const pip = document.createElement("span");
+        pip.className = "xn-shop-led" + (seg < item.level ? " is-on" : "");
+        leds.append(pip);
+      }
 
       const desc = document.createElement("p");
       desc.className = "xn-shop-desc";
@@ -1588,7 +1942,7 @@ window.XenonGame = (() => {
       btn.type = "button";
       btn.className = "xn-shop-buy-btn";
       btn.disabled = !canAfford;
-      btn.textContent = maxed ? "Ausgebaut" : `Kaufen · ${item.cost} ¤`;
+      btn.textContent = maxed ? "✓ MAXIMAL" : `EINBAUEN · ${item.cost} ¤`;
       btn.addEventListener("click", () => {
         if (state !== "shop" || credits < item.cost || item.level >= item.max) return;
         credits -= item.cost;
@@ -1597,7 +1951,7 @@ window.XenonGame = (() => {
         renderShop();
       });
 
-      card.append(head, desc, btn);
+      card.append(head, leds, desc, btn);
       shopGridEl.append(card);
     }
   }
@@ -1814,13 +2168,26 @@ window.XenonGame = (() => {
         continue;
       }
 
-      // Check hit against Boss
+      // Check hit against Boss (base weapons deal minimal armor-deflected damage; Superweapons pierce!)
       if (state === "boss" && boss && boss.hp > 0 && boss.dyingTimer <= 0) {
         if (Math.abs(b.x - boss.x) <= boss.w * 0.5 && Math.abs(b.y - boss.y) <= boss.h * 0.5) {
-          boss.hp -= b.dmg;
-          boss.hitFlash = 0.09;
+          const isSuper = Boolean(b.superWeapon);
+          const dealt = isSuper ? b.dmg : Math.max(0.15, b.dmg * 0.15);
+          boss.hp -= dealt;
+          boss.hitFlash = isSuper ? 0.1 : 0.03;
           hit = true;
-          spawnExplosion(b.x, b.y, ["#ffe478", "#ff7744"], 4, 110, false);
+          spawnExplosion(
+            b.x,
+            b.y,
+            isSuper ? ["#6bffb8", "#ffe478", "#ffffff"] : ["#8ea6c4", "#556880"],
+            isSuper ? 5 : 2,
+            isSuper ? 140 : 75,
+            false
+          );
+          if (!isSuper && elapsedTime > (boss.armorHintCd || 0)) {
+            boss.armorHintCd = elapsedTime + 4.0;
+            addPopup(boss.x, boss.y + 42, "PANZERUNG · KAPSEL FÜR SUPERWAFFE!", "#9ec2e6", 0.92);
+          }
           if (boss.hp <= 0) {
             boss.hp = 0;
             boss.dyingTimer = 1.6;
@@ -1992,42 +2359,136 @@ window.XenonGame = (() => {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle deep-space nebula glow
-    const neb = ctx.createRadialGradient(W * 0.5, H * 0.35, 30, W * 0.5, H * 0.35, 420);
-    neb.addColorStop(0, sec.nebula);
-    neb.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = neb;
-    ctx.fillRect(0, 0, W, H);
+    // Layer 1: High-res Seamless Parallax Cosmic Nebula Backdrop
+    if (NEBULA_TEX) {
+      const nebW = W;
+      const nebH = Math.round(nebW * (NEBULA_TEX.height / NEBULA_TEX.width));
+      const nebScroll = scrollDist * 0.16;
+      const baseTile = Math.floor(nebScroll / nebH);
+      const offY = nebScroll % nebH;
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      let tIdx = 0;
+      for (let ty = -nebH + offY; ty < H + nebH; ty += nebH, tIdx++) {
+        const flipY = ((baseTile - tIdx) & 1) !== 0;
+        ctx.save();
+        if (flipY) {
+          ctx.translate(0, ty + nebH);
+          ctx.scale(1, -1);
+          ctx.drawImage(NEBULA_TEX, 0, 0, nebW, nebH);
+        } else {
+          ctx.drawImage(NEBULA_TEX, 0, ty, nebW, nebH);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
 
-    // Parallax Starfield
+    // Layer 2: Volumetric Drifting Sector Fog & Gas Clouds (Parallax Depth)
+    const fogScroll = scrollDist * 0.28;
+    for (let f = 0; f < 4; f++) {
+      const spanH = H + 380;
+      const fy = ((f * (spanH / 4) + fogScroll) % spanH) - 190;
+      const fx = W * (0.24 + ((f * 0.29) % 0.56)) + Math.sin(elapsedTime * 0.35 + f * 2.1) * 42;
+      const fr = isPortrait ? 190 + (f % 2) * 55 : 240 + (f % 2) * 75;
+      const fog = ctx.createRadialGradient(fx, fy, 12, fx, fy, fr);
+      fog.addColorStop(0, f % 2 === 0 ? sec.nebula : "rgba(74, 152, 198, 0.11)");
+      fog.addColorStop(0.55, "rgba(22, 46, 78, 0.06)");
+      fog.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Layer 3: Parallax Starfield
     for (const st of stars) {
       const alpha = 0.35 + 0.55 * Math.abs(Math.sin(elapsedTime * (1.2 + st.layer) + st.twinkle));
       ctx.fillStyle = st.layer === 2 ? `rgba(255, 224, 175, ${alpha})` : `rgba(186, 218, 255, ${alpha})`;
       ctx.fillRect(st.x, st.y, st.size, st.size);
     }
 
-    // Left & Right Scrolling Biomechanical Canyon Walls
+    // Layer 4: Left & Right High-Res Scrolling Xenon 2 Biomechanical Canyon Walls
     const stepY = 24;
-    for (let side = 0; side < 2; side++) {
-      ctx.beginPath();
-      if (side === 0) ctx.moveTo(0, 0);
-      else ctx.moveTo(W, 0);
+    const tileW = isPortrait ? 112 : 168;
+    const tileH = WALL_TEX ? Math.round(tileW * (WALL_TEX.height / WALL_TEX.width)) : 260;
 
+    for (let side = 0; side < 2; side++) {
+      const traceWallPath = () => {
+        ctx.beginPath();
+        if (side === 0) ctx.moveTo(0, 0);
+        else ctx.moveTo(W, 0);
+        for (let sy = 0; sy <= H + stepY; sy += stepY) {
+          const wy = scrollDist + (H - sy);
+          const w = wallWidthAt(wy, side);
+          ctx.lineTo(side === 0 ? w : W - w, sy);
+        }
+        if (side === 0) ctx.lineTo(0, H + stepY);
+        else ctx.lineTo(W, H + stepY);
+        ctx.closePath();
+      };
+
+      // Deep canyon shadow cast onto space beside wall
+      ctx.save();
+      ctx.strokeStyle = "rgba(2, 5, 10, 0.65)";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
       for (let sy = 0; sy <= H + stepY; sy += stepY) {
         const wy = scrollDist + (H - sy);
         const w = wallWidthAt(wy, side);
-        ctx.lineTo(side === 0 ? w : W - w, sy);
+        const ex = side === 0 ? w + 5 : W - w - 5;
+        if (sy === 0) ctx.moveTo(ex, sy);
+        else ctx.lineTo(ex, sy);
       }
-      if (side === 0) ctx.lineTo(0, H + stepY);
-      else ctx.lineTo(W, H + stepY);
-      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
 
+      // Clip interior of wall polygon and fill with seamless HD Xenon 2 steel bulkhead texture
+      ctx.save();
+      traceWallPath();
       ctx.fillStyle = sec.wallDark;
       ctx.fill();
+      ctx.clip();
 
-      // Metallic bevel trim along inner edge
-      ctx.strokeStyle = sec.wallHi;
-      ctx.lineWidth = 4;
+      if (WALL_TEX) {
+        const baseTile = Math.floor(scrollDist / tileH);
+        const offY = scrollDist % tileH;
+        let tIdx = 0;
+        for (let ty = -tileH + offY; ty <= H + tileH; ty += tileH, tIdx++) {
+          const flipY = ((baseTile - tIdx) & 1) !== 0;
+          ctx.save();
+          if (side === 0) {
+            ctx.translate(0, flipY ? ty + tileH : ty);
+            if (flipY) ctx.scale(1, -1);
+            ctx.drawImage(WALL_TEX, 0, 0, tileW, tileH);
+          } else {
+            ctx.translate(W, flipY ? ty + tileH : ty);
+            ctx.scale(-1, flipY ? -1 : 1);
+            ctx.drawImage(WALL_TEX, 0, 0, tileW, tileH);
+          }
+          ctx.restore();
+        }
+
+        // Subtle sector atmosphere color grading over steel texture
+        ctx.fillStyle = sec.wallMid;
+        ctx.globalAlpha = 0.24;
+        ctx.fillRect(side === 0 ? 0 : W - tileW, 0, tileW, H);
+        ctx.globalAlpha = 1;
+
+        // Inner edge ambient depth gradient
+        const edgeGrad = side === 0
+          ? ctx.createLinearGradient(0, 0, WALL_BASE + 28, 0)
+          : ctx.createLinearGradient(W, 0, W - WALL_BASE - 28, 0);
+        edgeGrad.addColorStop(0, "rgba(4, 7, 14, 0.55)");
+        edgeGrad.addColorStop(0.7, "rgba(4, 7, 14, 0.08)");
+        edgeGrad.addColorStop(1, "rgba(180, 212, 245, 0.12)");
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(side === 0 ? 0 : W - tileW, 0, tileW, H);
+      }
+      ctx.restore();
+
+      // Brushed-chrome inner canyon rim bevel
+      ctx.save();
+      ctx.strokeStyle = "#080c14";
+      ctx.lineWidth = 6;
       ctx.beginPath();
       for (let sy = 0; sy <= H + stepY; sy += stepY) {
         const wy = scrollDist + (H - sy);
@@ -2038,48 +2499,75 @@ window.XenonGame = (() => {
       }
       ctx.stroke();
 
-      // Riveted Xenon 2 metallic bulkhead ribs & glowing bio-conduits scrolling downward
-      const spacing = 68;
-      const offset = scrollDist % spacing;
-      for (let sy = -spacing + offset; sy <= H + spacing; sy += spacing) {
+      ctx.strokeStyle = sec.wallHi;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+
+      // Layer 5: Scrolling High-Res Wall Bulkhead Modules & Alien Space Flora (Weltraumgewächse)
+      const decoSpacing = isPortrait ? 132 : 148;
+      const decoOffset = scrollDist % decoSpacing;
+      const podSp = SPRITES.wallPod;
+      const floraSp = SPRITES.flora;
+
+      for (let sy = -decoSpacing + decoOffset; sy <= H + decoSpacing; sy += decoSpacing) {
         const wy = scrollDist + (H - sy);
+        const slotIdx = Math.round(wy / decoSpacing);
         const w = wallWidthAt(wy, side);
-        const x0 = side === 0 ? 4 : W - w + 8;
-        const rw = Math.max(20, w - 14);
+        const rimX = side === 0 ? w : W - w;
+        const isFloraSlot = ((slotIdx + side) & 1) === 1;
 
-        const ribGrad = ctx.createLinearGradient(0, sy - 14, 0, sy + 14);
-        ribGrad.addColorStop(0, sec.wallHi);
-        ribGrad.addColorStop(0.28, sec.wallMid);
-        ribGrad.addColorStop(0.82, sec.wallDark);
-        ribGrad.addColorStop(1, "#090d14");
-        ctx.fillStyle = ribGrad;
-        ctx.fillRect(x0, sy - 13, rw, 26);
+        if (isFloraSlot && floraSp) {
+          // Decorative bioluminescent Xenon 2 Alien Space Flora swaying gently from the wall
+          const fh = isPortrait ? 58 : 76;
+          const fw = fh * floraSp.aspect;
+          const sway = Math.sin(elapsedTime * 1.9 + slotIdx * 1.3 + side * 2) * 0.07;
 
-        ctx.strokeStyle = "#080c14";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x0, sy - 13, rw, 26);
+          ctx.save();
+          ctx.translate(rimX + (side === 0 ? -10 : 10), sy);
+          if (side === 1) ctx.scale(-1, 1);
+          ctx.rotate(sway);
 
-        // Recessed mechanical groove + metallic rivets
-        ctx.fillStyle = "rgba(7, 10, 18, 0.55)";
-        ctx.fillRect(x0 + 5, sy - 3, Math.max(8, rw - 24), 6);
-        ctx.fillStyle = "rgba(220, 238, 255, 0.4)";
-        ctx.fillRect(x0 + 3, sy - 10, 2.4, 2.4);
-        ctx.fillRect(x0 + 3, sy + 7.5, 2.4, 2.4);
+          // Soft bioluminescent aura behind space plant
+          const fGlow = ctx.createRadialGradient(fw * 0.25, 0, 4, fw * 0.25, 0, fh * 0.62);
+          fGlow.addColorStop(0, "rgba(74, 240, 198, 0.22)");
+          fGlow.addColorStop(0.6, "rgba(255, 196, 86, 0.09)");
+          fGlow.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = fGlow;
+          ctx.beginPath();
+          ctx.arc(fw * 0.25, 0, fh * 0.62, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Glowing amber/bio conduit node with halo
-        const nodeX = side === 0 ? w - 13 : W - w + 13;
-        const nodeGlow = ctx.createRadialGradient(nodeX, sy, 1, nodeX, sy, 11);
-        nodeGlow.addColorStop(0, sec.bioAccent);
-        nodeGlow.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = nodeGlow;
-        ctx.beginPath();
-        ctx.arc(nodeX, sy, 11, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.drawImage(floraSp.canvas, -fw * 0.26, -fh / 2, fw, fh);
+          ctx.restore();
+        } else if (podSp) {
+          // High-res armored steel wall-rim bulkhead pod with glowing amber power crystal
+          const ph = isPortrait ? 44 : 58;
+          const pw = ph * podSp.aspect;
 
-        ctx.fillStyle = "#fff6d6";
-        ctx.beginPath();
-        ctx.arc(nodeX, sy, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.save();
+          ctx.translate(rimX + (side === 0 ? -18 : 18), sy);
+          if (side === 1) ctx.scale(-1, 1);
+          ctx.drawImage(podSp.canvas, -pw * 0.44, -ph / 2, pw, ph);
+
+          // Subtle pulsing core highlight
+          const pulse = 0.45 + 0.45 * Math.sin(elapsedTime * 4 + slotIdx);
+          const pGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, ph * 0.34);
+          pGlow.addColorStop(0, `rgba(255, 206, 94, ${0.32 * pulse})`);
+          pGlow.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = pGlow;
+          ctx.beginPath();
+          ctx.arc(0, 0, ph * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          // Procedural fallback while wall props load
+          const nodeX = side === 0 ? w - 13 : W - w + 13;
+          ctx.fillStyle = sec.bioAccent;
+          ctx.beginPath();
+          ctx.arc(nodeX, sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
@@ -2196,15 +2684,22 @@ window.XenonGame = (() => {
       ctx.stroke();
     }
 
-    // Overdrive Aura
+    // Superweapon Overdrive Live Countdown Ring
     if (ship.overdriveTimer > 0) {
-      ctx.strokeStyle = "rgba(107, 255, 184, 0.65)";
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([7, 4]);
+      const frac = Math.max(0, Math.min(1, ship.overdriveTimer / OVERDRIVE_DURATION));
+      const lowWarn = ship.overdriveTimer < 1.3;
+      const startAng = -Math.PI / 2;
+      ctx.strokeStyle = "rgba(107, 255, 184, 0.16)";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, -2, 43, elapsedTime * 3.4, elapsedTime * 3.4 + Math.PI * 2);
+      ctx.arc(0, -2, 43, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+
+      ctx.strokeStyle = lowWarn ? "#ffb84d" : "#6bffb8";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, -2, 43, startAng, startAng + Math.PI * 2 * frac);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -2386,17 +2881,57 @@ window.XenonGame = (() => {
     ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`ENDGEGNER · ${boss.name.toUpperCase()}`, W / 2, barY + 8.5);
+    ctx.fillText(`ENDGEGNER · ${boss.name.toUpperCase()} · ${Math.ceil(boss.hp)}/${boss.maxHp}`, W / 2, barY + 8.5);
   }
 
   function drawCapsule(cap) {
     ctx.save();
     ctx.translate(cap.x, cap.y + Math.sin(cap.bob) * 3);
+    const pulse = 0.55 + 0.45 * Math.sin(cap.bob * 2.1);
+    const capSp = SPRITES.capsule;
+
+    if (capSp) {
+      const drawW = isPortrait ? cap.w + 22 : cap.w + 44;
+      const drawH = isPortrait ? 64 : 78;
+
+      // Subtle warm-cyan collectible docking glow behind the rescue pod
+      const podGlow = ctx.createRadialGradient(0, 0, drawH * 0.2, 0, 0, drawW * 0.56);
+      podGlow.addColorStop(0, `rgba(116, 206, 255, ${0.14 + pulse * 0.08})`);
+      podGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = podGlow;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawW * 0.56, drawH * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // High-res Xenon 2 Rescue Capsule Sprite
+      ctx.drawImage(capSp.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      // Pulsing docking beacon glints on left & right chrome tips
+      ctx.fillStyle = `rgba(255, 208, 96, ${0.35 + pulse * 0.55})`;
+      ctx.beginPath();
+      ctx.arc(-drawW * 0.455, 0, 3.2, 0, Math.PI * 2);
+      ctx.arc(drawW * 0.455, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp illuminated telemetry vocabulary readout centered inside the dark glass viewport
+      ctx.font = isPortrait
+        ? '700 14px "Plus Jakarta Sans", Arial, sans-serif'
+        : '700 16px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(116, 224, 255, 0.55)";
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = "#f4f9ff";
+      ctx.fillText(cap.text, 0, 1, drawW * 0.5);
+      ctx.shadowBlur = 0;
+
+      ctx.restore();
+      return;
+    }
+
+    // Procedural fallback while capsule sprite loads
     const hw = cap.w / 2;
     const hh = cap.h / 2;
-    const pulse = 0.55 + 0.45 * Math.sin(cap.bob * 1.8);
-
-    // Indestructible armored cryo-capsule frame (neutral color so player must KNOW the vocab!)
     ctx.lineJoin = "round";
     ctx.fillStyle = "#162336";
     ctx.strokeStyle = "#7cb8e8";
@@ -2406,32 +2941,10 @@ window.XenonGame = (() => {
     ctx.fill();
     ctx.stroke();
 
-    // Inner armored bevel ring
-    ctx.strokeStyle = "rgba(182, 224, 255, 0.28)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-hw + 3, -hh + 3, cap.w - 6, cap.h - 6, 11);
-    ctx.stroke();
-
-    // Heavy titanium end-caps (indestructible Xenon 2 space pod silhouette)
     ctx.fillStyle = "#5d748f";
     ctx.fillRect(-hw + 4, -hh + 6, 12, cap.h - 12);
     ctx.fillRect(hw - 16, -hh + 6, 12, cap.h - 12);
 
-    // Pulsing docking beacons on end-caps (signals collectible pod)
-    ctx.fillStyle = `rgba(255, 212, 102, ${0.45 + pulse * 0.55})`;
-    ctx.beginPath();
-    ctx.arc(-hw + 10, 0, 2.8, 0, Math.PI * 2);
-    ctx.arc(hw - 10, 0, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle glowing top & bottom docking rails
-    ctx.fillStyle = "#f2b84b";
-    ctx.fillRect(-hw + 22, -hh + 4, cap.w - 44, 3);
-    ctx.fillStyle = "rgba(124, 184, 232, 0.55)";
-    ctx.fillRect(-hw + 22, hh - 7, cap.w - 44, 2.5);
-
-    // Crisp high-contrast vocabulary word
     ctx.font = '700 16px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -2998,6 +3511,14 @@ window.XenonGame = (() => {
   if (overlayHomeBtn) overlayHomeBtn.addEventListener("click", close);
   if (gameOverHomeBtn) gameOverHomeBtn.addEventListener("click", close);
 
+  function handleViewportChange() {
+    if (isOpen) syncCanvasResolution();
+  }
+  window.addEventListener("resize", handleViewportChange);
+  window.addEventListener("orientationchange", handleViewportChange);
+  document.addEventListener("fullscreenchange", handleViewportChange);
+  document.addEventListener("webkitfullscreenchange", handleViewportChange);
+
   function open(name) {
     playerName = name || "Pilot";
     if (playerNameEl) playerNameEl.textContent = playerName;
@@ -3016,6 +3537,7 @@ window.XenonGame = (() => {
     syncCanvasResolution();
     lastFrameTime = 0;
     if (!rafId) rafId = requestAnimationFrame(loop);
+    if (startBtn) startBtn.focus({ preventScroll: true });
   }
 
   return { open, close };

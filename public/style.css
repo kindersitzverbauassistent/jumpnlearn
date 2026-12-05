@@ -319,6 +319,7 @@ button, input, select { font: inherit; }
   font-size: 14px;
   font-weight: 700;
   border-width: 1px;
+  touch-action: manipulation;
 }
 .start-screen button.portal-btn-dungeon {
   background: var(--accent-amber);
@@ -918,7 +919,7 @@ canvas.boss-aim{cursor:crosshair;touch-action:none}
 .xn-hint{color:#9eb5cf;font-size:clamp(12px,1.45vw,14px);margin:4px 0;max-width:650px;line-height:1.5}
 .xn-hint strong{color:#fff0d4}
 .xn-screen-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:16px}
-.xn-btn{font-family:var(--font-sans);font-size:14px;font-weight:700;color:#140c05;background:#e8984c;border:1px solid #ffd296;border-radius:8px;padding:10px 20px;min-height:44px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.xn-btn{font-family:var(--font-sans);font-size:14px;font-weight:700;color:#140c05;background:#e8984c;border:1px solid #ffd296;border-radius:8px;padding:10px 20px;min-height:44px;cursor:pointer;white-space:nowrap;touch-action:manipulation;transition:background-color .14s ease}
 .xn-btn:hover{background:#f5ab62}
 .xn-btn.xn-btn-secondary{background:#182334;color:#dce8f7;border-color:#4c6482}
 .xn-btn.xn-btn-secondary:hover{background:#23324a}
@@ -929,28 +930,169 @@ canvas.boss-aim{cursor:crosshair;touch-action:none}
 .xn-final{font-size:18px;font-weight:700;color:#ffd479;margin:8px 0}
 .xn-reveal{font-size:14px;color:#7cf4ff;margin:10px 0 0;min-height:20px}
 
-/* Crispin's Upgrade Shop inside Xenon-Sektor */
-.xn-shop-screen{justify-content:flex-start;padding:16px}
-.xn-shop-dialog{width:min(860px,100%);margin:auto;display:flex;flex-direction:column;gap:14px;text-align:left}
-.xn-shop-header{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid rgba(124,155,192,.25)}
-.xn-shop-merchant{width:82px;height:82px;flex-shrink:0;border-radius:10px;overflow:hidden;border:2px solid #e28640;background:#141e2e}
+/* Crispin's Upgrade Shop — Xenon 2 HD Metallic Armory Console */
+.xn-shop-screen{
+  justify-content:flex-start;
+  padding:14px;
+  background:
+    linear-gradient(180deg,rgba(7,11,18,.88),rgba(9,13,22,.94)),
+    url("./src/assets/images/xenon_wall_tile_1796474493265.jpg") center/220px repeat;
+}
+.xn-shop-dialog{
+  width:min(880px,100%);
+  margin:auto;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  text-align:left;
+  padding:16px 18px;
+  border-radius:10px;
+  background:linear-gradient(180deg,#1a2332 0%,#101723 54%,#0c111b 100%);
+  border:2px solid #596d85;
+  box-shadow:
+    inset 0 2px 0 rgba(214,232,255,.28),
+    inset 0 -2px 0 rgba(4,7,12,.85),
+    0 0 0 1px #080c14,
+    0 20px 44px rgba(0,0,0,.72);
+}
+.xn-shop-header{
+  display:flex;
+  align-items:center;
+  gap:16px;
+  padding:10px 12px;
+  border-radius:8px;
+  background:linear-gradient(180deg,#0f1623 0%,#0b1019 100%);
+  border:1px solid #3c4f69;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.6);
+}
+.xn-shop-merchant{
+  width:84px;
+  height:84px;
+  flex-shrink:0;
+  border-radius:8px;
+  overflow:hidden;
+  border:2px solid #d98c3e;
+  background:#0a0f18;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,220,160,.3),
+    0 0 16px rgba(226,134,64,.24);
+}
 .xn-shop-merchant img{display:block;width:100%;height:100%;object-fit:cover}
 .xn-shop-intro{min-width:0;flex:1}
-.xn-shop-intro h2{margin:0 0 4px;font-family:var(--font-display);font-size:clamp(18px,2.3vw,24px);color:#f5b468}
-.xn-shop-quote{margin:0 0 8px;color:#bdd0e6;font-size:13px;line-height:1.45}
-.xn-shop-stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:600 13px "JetBrains Mono",monospace;color:#9eb5cf;font-variant-numeric:tabular-nums}
-.xn-shop-stats strong{color:#ffe08a}
+.xn-shop-intro h2{
+  margin:0 0 4px;
+  font-family:var(--font-display);
+  font-size:clamp(17px,2.2vw,23px);
+  letter-spacing:.3px;
+  color:#f7be6d;
+  text-shadow:0 2px 6px rgba(0,0,0,.7);
+}
+.xn-shop-quote{margin:0 0 8px;color:#c5d6ea;font-size:12.5px;line-height:1.45}
+.xn-shop-stats{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  font:700 13px "JetBrains Mono",monospace;
+  color:#8ea6c4;
+  font-variant-numeric:tabular-nums;
+}
+.xn-shop-stats strong{color:#ffd978;text-shadow:0 0 8px rgba(255,204,88,.35)}
 .xn-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.xn-shop-card{background:#121b2b;border:1px solid #354966;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
-.xn-shop-card.is-maxed{border-color:#2c5244;background:#101f1b}
-.xn-shop-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.xn-shop-card-head strong{color:#f0f5fc;font-size:13px}
-.xn-shop-lvl{font:600 11px "JetBrains Mono",monospace;color:#8fa8c7;font-variant-numeric:tabular-nums}
-.xn-shop-desc{margin:0;color:#9eb5cf;font-size:11.5px;line-height:1.4;flex:1}
-.xn-shop-buy-btn{width:100%;min-height:36px;padding:6px 10px;border-radius:6px;border:1px solid #e28640;background:#e28640;color:#140c05;font:700 12px "JetBrains Mono",monospace;cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color .14s ease}
-.xn-shop-buy-btn:hover:not(:disabled){background:#f5a25d}
-.xn-shop-buy-btn:disabled{background:#1c2738;border-color:#34455d;color:#6f849e;cursor:not-allowed}
-.xn-shop-footer{display:flex;justify-content:flex-end;padding-top:4px}
+.xn-shop-card{
+  background:linear-gradient(180deg,#202b3d 0%,#141c2a 24%,#0e1521 100%);
+  border:1px solid #485d78;
+  border-radius:8px;
+  padding:10px 11px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  box-shadow:
+    inset 0 1px 0 rgba(210,228,252,.24),
+    inset 0 -2px 0 rgba(5,8,14,.7);
+  transition:border-color .15s ease,transform .15s ease;
+}
+.xn-shop-card.is-affordable:hover{
+  border-color:#e89b49;
+  transform:translateY(-1px);
+}
+.xn-shop-card.is-maxed{
+  border-color:#3b7562;
+  background:linear-gradient(180deg,#192c27 0%,#101d1a 100%);
+}
+.xn-shop-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.xn-shop-title-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+.xn-shop-glyph{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:22px;
+  flex-shrink:0;
+  border-radius:4px;
+  background:linear-gradient(180deg,#2d3d54 0%,#172130 100%);
+  border:1px solid #5f7694;
+  color:#ffca6b;
+  font-size:12px;
+  line-height:1;
+}
+.xn-shop-card.is-maxed .xn-shop-glyph{color:#6bffb8;border-color:#44856e}
+.xn-shop-card-head strong{color:#f2f7ff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xn-shop-lvl{font:700 10.5px "JetBrains Mono",monospace;color:#93acc9;font-variant-numeric:tabular-nums;white-space:nowrap}
+.xn-shop-leds{display:flex;gap:4px;align-items:center;padding:1px 0 2px}
+.xn-shop-led{
+  flex:1;
+  height:5px;
+  border-radius:2px;
+  background:#0a1019;
+  border:1px solid #2c3c52;
+}
+.xn-shop-led.is-on{
+  background:linear-gradient(180deg,#ffe08a 0%,#e58d35 100%);
+  border-color:#ffdf8c;
+  box-shadow:0 0 6px rgba(242,163,65,.55);
+}
+.xn-shop-card.is-maxed .xn-shop-led.is-on{
+  background:linear-gradient(180deg,#8bffcc 0%,#34b87c 100%);
+  border-color:#9affd4;
+  box-shadow:0 0 6px rgba(84,235,165,.45);
+}
+.xn-shop-desc{margin:0;color:#9eb5cf;font-size:11.5px;line-height:1.38;flex:1}
+.xn-shop-buy-btn{
+  width:100%;
+  min-height:36px;
+  padding:6px 10px;
+  border-radius:6px;
+  border:1px solid #f7c27c;
+  background:linear-gradient(180deg,#f0a44b 0%,#c76d22 100%);
+  color:#140b03;
+  font:700 11.5px "JetBrains Mono",monospace;
+  letter-spacing:.3px;
+  cursor:pointer;
+  font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 1px 0 rgba(255,244,218,.55),0 2px 6px rgba(0,0,0,.4);
+  transition:filter .14s ease,transform .12s ease;
+}
+.xn-shop-buy-btn:hover:not(:disabled){filter:brightness(1.1)}
+.xn-shop-buy-btn:active:not(:disabled){transform:translateY(1px)}
+.xn-shop-buy-btn:disabled{
+  background:linear-gradient(180deg,#1f2a3b 0%,#141c29 100%);
+  border-color:#34455d;
+  color:#6c829e;
+  box-shadow:none;
+  cursor:not-allowed;
+}
+.xn-shop-card.is-maxed .xn-shop-buy-btn:disabled{
+  border-color:#376b59;
+  color:#6ed9a8;
+  background:linear-gradient(180deg,#183028 0%,#11221d 100%);
+}
+.xn-shop-footer{display:flex;justify-content:flex-end;padding-top:4px;border-top:1px solid rgba(124,155,192,.18)}
+.xn-shop-footer .xn-btn{
+  background:linear-gradient(180deg,#f5ae58 0%,#cc7024 100%);
+  border:1px solid #ffe0b2;
+  box-shadow:inset 0 1px 0 rgba(255,245,220,.6),0 4px 14px rgba(0,0,0,.45);
+}
 
 .xn-below{max-width:960px;margin:14px auto 0;display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:12px;border-top:1px solid rgba(124,155,192,.22)}
 .xn-instructions{color:#9eb5cf;font-size:12px;line-height:1.6;max-width:500px}
@@ -1121,6 +1263,13 @@ body.is-fullscreen.xn-playing .site-footer{
   .uw-screen-actions{margin-top:10px;gap:8px}
   .uw-btn{padding:7px 14px;min-height:38px;font-size:13px}
   .uw-typing-input{min-height:38px;padding:6px 10px;font-size:14px}
+  .xn-screen{justify-content:flex-start;padding:10px 14px}
+  .xn-screen h1{font-size:clamp(17px,2.8vw,24px);margin:2px 0 6px}
+  .xn-lead,.xn-hint{font-size:11px;margin:2px 0;line-height:1.35}
+  .xn-q{font-size:15px;margin:4px 0 6px}
+  .xn-screen-actions{margin-top:10px;gap:8px}
+  .xn-btn{padding:7px 14px;min-height:38px;font-size:13px}
+  .xn-typing-input{min-height:38px;padding:6px 10px;font-size:14px}
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -1294,6 +1443,32 @@ body.is-fullscreen.xn-playing .site-footer{
     margin:0 auto;
     aspect-ratio:540/840;
   }
+  body.is-touch-device.xn-playing .xn-screen{
+    justify-content:flex-start;
+    padding:14px 12px;
+  }
+  body.is-touch-device.xn-playing .xn-screen h1{
+    font-size:21px;
+    margin:2px 0 6px;
+  }
+  body.is-touch-device.xn-playing .xn-lead,
+  body.is-touch-device.xn-playing .xn-hint{
+    font-size:11.5px;
+    line-height:1.38;
+    margin:3px 0;
+  }
+  body.is-touch-device.xn-playing .xn-screen-actions{
+    margin-top:10px;
+    gap:8px;
+  }
+  body.is-touch-device.xn-playing .xn-shop-dialog{
+    padding:10px;
+    gap:8px;
+  }
+  body.is-touch-device.xn-playing .xn-shop-header{
+    padding:8px 10px;
+    gap:10px;
+  }
   body.is-touch-device.xn-playing .xn-shop-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:8px;
@@ -1334,7 +1509,8 @@ body.is-fullscreen.xn-playing .site-footer{
 /* Mobile Landscape (Touch devices — Dungeon & Underwater) */
 @media (orientation:landscape) and (max-height:900px){
   body.is-touch-device.playing,
-  body.is-touch-device.uw-playing{
+  body.is-touch-device.uw-playing,
+  body.is-touch-device.xn-playing{
     min-height:0;
     height:100dvh;
     height:var(--app-vh,100dvh);
@@ -1484,5 +1660,94 @@ body.is-fullscreen.xn-playing .site-footer{
   }
   body.is-touch-device.uw-playing .uw-ctrl-fire small{
     font-size:8px;
+  }
+
+  /* Xenon-Sektor mobile landscape fallback (3-column layout if held horizontally) */
+  body.is-touch-device.xn-playing .masthead,
+  body.is-touch-device.xn-playing .site-footer,
+  body.is-touch-device.xn-playing .xn-instructions,
+  body.is-touch-device.xn-playing .xn-player-meta{
+    display:none;
+  }
+  body.is-touch-device.xn-playing .page{
+    position:fixed;
+    inset:0;
+    width:100%;
+    max-width:none;
+    height:100dvh;
+    height:var(--app-vh,100dvh);
+    padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+    display:grid;
+    grid-template-columns:minmax(118px,138px) minmax(0,1fr) minmax(96px,118px);
+    grid-template-rows:auto minmax(0,1fr);
+    column-gap:6px;
+    overflow:hidden;
+    background:#070b14;
+  }
+  body.is-touch-device.xn-playing .xenon-shell:not([hidden]),
+  body.is-touch-device.xn-playing .xn-below,
+  body.is-touch-device.xn-playing .xn-touch-controls{
+    display:contents;
+  }
+  body.is-touch-device.xn-playing #xn-stage{
+    grid-column:2;
+    grid-row:1 / 3;
+    align-self:center;
+    justify-self:center;
+    width:min(100%,calc((var(--app-vh,100dvh) - 16px) * 16 / 10));
+    max-width:100%;
+    max-height:calc(var(--app-vh,100dvh) - 16px);
+    margin:0;
+    aspect-ratio:16/10;
+  }
+  body.is-touch-device.xn-playing .xn-joystick{
+    grid-column:1;
+    grid-row:1 / 3;
+    align-self:center;
+    justify-self:center;
+    width:116px;
+    height:116px;
+  }
+  body.is-touch-device.xn-playing .xn-joy-knob{
+    width:48px;
+    height:48px;
+  }
+  body.is-touch-device.xn-playing .xn-topbar{
+    grid-column:3;
+    grid-row:1;
+    align-self:start;
+    margin:0;
+    padding-top:2px;
+    flex-direction:column;
+    align-items:stretch;
+    gap:4px;
+  }
+  body.is-touch-device.xn-playing .xn-top-actions{
+    flex-direction:column;
+    gap:4px;
+    width:100%;
+  }
+  body.is-touch-device.xn-playing .xn-util-btn{
+    width:100%;
+    padding:5px 4px;
+    font-size:10px;
+    text-align:center;
+    white-space:normal;
+  }
+  body.is-touch-device.xn-playing .xn-touch-buttons{
+    grid-column:3;
+    grid-row:2;
+    align-self:center;
+    justify-self:center;
+    flex-direction:column;
+    gap:6px;
+    width:100%;
+  }
+  body.is-touch-device.xn-playing .xn-ctrl-btn{
+    width:100%;
+    min-width:0;
+    min-height:54px;
+    padding:6px 4px;
+    font-size:15px;
   }
 }
