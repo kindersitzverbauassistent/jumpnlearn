@@ -1275,7 +1275,7 @@ body.is-fullscreen.xn-playing .site-footer{
   body.is-touch-device.xn-playing .xn-top-actions{
     width:100%;
     display:grid;
-    grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-template-columns:repeat(4,minmax(0,1fr));
     gap:4px;
   }
   body.is-touch-device.xn-playing .xn-util-btn{

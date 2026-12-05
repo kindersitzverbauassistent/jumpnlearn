@@ -15,7 +15,6 @@ window.XenonGame = (() => {
   const playerNameEl = document.getElementById("xn-player-name");
   const musicBtn = document.getElementById("xn-music-toggle");
   const speechBtn = document.getElementById("xn-speech-toggle");
-  const autofireBtn = document.getElementById("xn-autofire-toggle");
   const backBtn = document.getElementById("xn-back-button");
 
   const startOverlay = document.getElementById("xn-overlay-start");
@@ -156,7 +155,6 @@ window.XenonGame = (() => {
   let bannerColor = "#ffd479";
   let bannerTimer = 0;
 
-  let autoFire = true;
   let speechEnabled = true;
   let bgmMuted = false;
 
@@ -212,7 +210,8 @@ window.XenonGame = (() => {
 
   /* ---------- Controls ---------- */
   const keys = Object.create(null);
-  let pointerDown = false;
+  let pointerSteerDown = false;
+  let mouseRightFiring = false;
   let pointerTarget = null;
   let touchFiring = false;
   const joyState = { active: false, pointerId: null, dx: 0, dy: 0 };
@@ -269,6 +268,192 @@ window.XenonGame = (() => {
     }
   }
 
+  /* ---------- High-Res Xenon 2 Sprite Loader & Transparent Cutout ---------- */
+  const SPRITE_DEFS = {
+    player: { src: "./src/assets/images/xenon_sprite_player_1796473732066.jpg", maxDim: 384 },
+    mite:   { src: "./src/assets/images/xenon_sprite_mite_1796473733439.jpg",   maxDim: 288 },
+    beetle: { src: "./src/assets/images/xenon_sprite_beetle_1796473734767.jpg", maxDim: 320 },
+    jelly:  { src: "./src/assets/images/xenon_sprite_jelly_1796473735066.jpg",  maxDim: 320 },
+    turret: { src: "./src/assets/images/xenon_sprite_turret_1796473737439.jpg", maxDim: 256 },
+    boss:   { src: "./src/assets/images/xenon_sprite_boss_1796473736869.jpg",   maxDim: 512 },
+  };
+  const SPRITES = Object.create(null);
+
+  function buildTransparentSprite(img, maxDim) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+    const sw = Math.max(16, Math.round((img.naturalWidth || maxDim) * scale));
+    const sh = Math.max(16, Math.round((img.naturalHeight || maxDim) * scale));
+    const work = document.createElement("canvas");
+    work.width = sw;
+    work.height = sh;
+    const wctx = work.getContext("2d", { willReadFrequently: true });
+    wctx.imageSmoothingEnabled = true;
+    wctx.imageSmoothingQuality = "high";
+    wctx.drawImage(img, 0, 0, sw, sh);
+
+    const imgData = wctx.getImageData(0, 0, sw, sh);
+    const data = imgData.data;
+
+    // Detect whether the sprite sits on a pure white or pure black backdrop
+    const cornerIndices = [0, sw - 1, (sh - 1) * sw, sh * sw - 1];
+    let cornerLumSum = 0;
+    for (const ci of cornerIndices) {
+      const p = ci * 4;
+      cornerLumSum += 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+    }
+    const isLightBg = cornerLumSum / cornerIndices.length > 128;
+
+    const total = sw * sh;
+    const bgMask = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let qHead = 0;
+    let qTail = 0;
+
+    const isBgPixel = (idx) => {
+      const p = idx * 4;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      if (isLightBg) {
+        const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        return minC > 210 && maxC - minC < 30;
+      }
+      return maxC < 26;
+    };
+
+    const enqueueIfBg = (x, y) => {
+      const idx = y * sw + x;
+      if (bgMask[idx]) return;
+      if (isBgPixel(idx)) {
+        bgMask[idx] = 1;
+        queue[qTail++] = idx;
+      }
+    };
+
+    for (let x = 0; x < sw; x++) {
+      enqueueIfBg(x, 0);
+      enqueueIfBg(x, sh - 1);
+    }
+    for (let y = 1; y < sh - 1; y++) {
+      enqueueIfBg(0, y);
+      enqueueIfBg(sw - 1, y);
+    }
+
+    while (qHead < qTail) {
+      const idx = queue[qHead++];
+      const x = idx % sw;
+      const y = (idx - x) / sw;
+      if (x > 0) enqueueIfBg(x - 1, y);
+      if (x < sw - 1) enqueueIfBg(x + 1, y);
+      if (y > 0) enqueueIfBg(x, y - 1);
+      if (y < sh - 1) enqueueIfBg(x, y + 1);
+    }
+
+    // Clear flood-filled exterior background
+    for (let i = 0; i < total; i++) {
+      if (bgMask[i]) data[i * 4 + 3] = 0;
+    }
+
+    // Smooth 1-2px anti-halo edge feathering
+    const hasBgNeighbor = (x, y) =>
+      (x > 0 && bgMask[y * sw + (x - 1)]) ||
+      (x < sw - 1 && bgMask[y * sw + (x + 1)]) ||
+      (y > 0 && bgMask[(y - 1) * sw + x]) ||
+      (y < sh - 1 && bgMask[(y + 1) * sw + x]);
+
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        const idx = y * sw + x;
+        if (bgMask[idx] || !hasBgNeighbor(x, y)) continue;
+        const p = idx * 4;
+        const r = data[p];
+        const g = data[p + 1];
+        const b = data[p + 2];
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        if (isLightBg) {
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (lum > 115 && maxC - minC < 40) {
+            const keep = Math.max(0, Math.min(1, (220 - lum) / 105));
+            data[p + 3] = Math.round(data[p + 3] * keep);
+            data[p] = Math.round(r * 0.58);
+            data[p + 1] = Math.round(g * 0.58);
+            data[p + 2] = Math.round(b * 0.58);
+          }
+        } else if (maxC < 66) {
+          const keep = Math.max(0, Math.min(1, (maxC - 16) / 50));
+          data[p + 3] = Math.round(data[p + 3] * keep);
+        }
+      }
+    }
+
+    wctx.putImageData(imgData, 0, 0);
+
+    // Tight bounding-box auto-crop
+    let minX = sw;
+    let minY = sh;
+    let maxX = 0;
+    let maxY = 0;
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        if (data[(y * sw + x) * 4 + 3] > 18) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) {
+      minX = 0;
+      minY = 0;
+      maxX = sw - 1;
+      maxY = sh - 1;
+    } else {
+      minX = Math.max(0, minX - 2);
+      minY = Math.max(0, minY - 2);
+      maxX = Math.min(sw - 1, maxX + 2);
+      maxY = Math.min(sh - 1, maxY + 2);
+    }
+
+    const cw = maxX - minX + 1;
+    const ch = maxY - minY + 1;
+    const spriteCanvas = document.createElement("canvas");
+    spriteCanvas.width = cw;
+    spriteCanvas.height = ch;
+    const sctx = spriteCanvas.getContext("2d");
+    sctx.drawImage(work, minX, minY, cw, ch, 0, 0, cw, ch);
+
+    // Pre-bake white hit-flash silhouette
+    const flashCanvas = document.createElement("canvas");
+    flashCanvas.width = cw;
+    flashCanvas.height = ch;
+    const fctx = flashCanvas.getContext("2d");
+    fctx.drawImage(spriteCanvas, 0, 0);
+    fctx.globalCompositeOperation = "source-in";
+    fctx.fillStyle = "#ffffff";
+    fctx.fillRect(0, 0, cw, ch);
+
+    return { canvas: spriteCanvas, flash: flashCanvas, w: cw, h: ch, aspect: cw / ch };
+  }
+
+  function preloadSprites() {
+    for (const [key, def] of Object.entries(SPRITE_DEFS)) {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        try {
+          SPRITES[key] = buildTransparentSprite(img, def.maxDim);
+        } catch {
+          /* fallback to procedural draw if canvas read fails */
+        }
+      };
+      img.src = def.src;
+    }
+  }
+  preloadSprites();
+
   function syncCanvasResolution() {
     syncPlayfieldMode();
     const dpr = window.devicePixelRatio || 1;
@@ -280,6 +465,8 @@ window.XenonGame = (() => {
       canvas.height = rh;
     }
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
   }
 
   /* ---------- Corridor Geometry (Xenon 2 scrolling canyon) ---------- */
@@ -408,10 +595,6 @@ window.XenonGame = (() => {
     if (speechBtn) {
       speechBtn.textContent = `◖ Sprache: ${speechEnabled ? "An" : "Aus"}`;
       speechBtn.setAttribute("aria-pressed", String(speechEnabled));
-    }
-    if (autofireBtn) {
-      autofireBtn.textContent = `⚡ Auto-Feuer: ${autoFire ? "An" : "Aus"}`;
-      autofireBtn.setAttribute("aria-pressed", String(autoFire));
     }
   }
 
@@ -948,8 +1131,8 @@ window.XenonGame = (() => {
     }
 
     activeWaveId++;
-    const capW = isPortrait ? (labels.length === 3 ? 132 : 158) : 152;
-    const lanePad = WALL_BASE + capW * 0.5 + (isPortrait ? 10 : 32);
+    const capW = isPortrait ? (labels.length === 3 ? 124 : 154) : 152;
+    const lanePad = WALL_BASE + capW * 0.5 + (isPortrait ? 4 : 32);
     const laneLeft = lanePad;
     const laneRight = W - lanePad;
     const span = Math.max(40, laneRight - laneLeft);
@@ -965,13 +1148,10 @@ window.XenonGame = (() => {
         text: item.text,
         isCorrect: item.isCorrect,
         x: cx,
-        y: -48 - (idx % 2) * (isPortrait ? 38 : 26),
+        y: -48 - (idx % 2) * (isPortrait ? 56 : 32),
         vy: state === "boss" ? 56 : Math.min(82, 54 + (level - 1) * 4),
         w: capW,
         h: 48,
-        hp: 3,
-        maxHp: 3,
-        hitFlash: 0,
         bob: idx * 1.7,
       });
     });
@@ -1488,8 +1668,8 @@ window.XenonGame = (() => {
       }
     }
 
-    // Player movement (Keyboard + Analog Joystick + Pointer/Thumb drag)
-    const moveSpeed = (335 + upgrades.thrusters * 42) * (pointerDown ? 1.35 : 1);
+    // Player movement (Keyboard + Analog Joystick + Left Mouse / Touch drag)
+    const moveSpeed = (335 + upgrades.thrusters * 42) * (pointerSteerDown ? 1.35 : 1);
     let ix = 0;
     let iy = 0;
     if (keys.ArrowLeft || keys.KeyA) ix -= 1;
@@ -1500,7 +1680,7 @@ window.XenonGame = (() => {
     if (joyState.active && (Math.abs(joyState.dx) > 0.05 || Math.abs(joyState.dy) > 0.05)) {
       ix = joyState.dx;
       iy = joyState.dy;
-    } else if (pointerDown && pointerTarget) {
+    } else if (pointerSteerDown && pointerTarget) {
       const dx = pointerTarget.x - ship.x;
       const dy = pointerTarget.y - ship.y;
       const d = Math.hypot(dx, dy);
@@ -1545,7 +1725,7 @@ window.XenonGame = (() => {
     // Firing
     ship.fireCd = Math.max(0, ship.fireCd - dt);
     ship.missileCd = Math.max(0, ship.missileCd - dt);
-    const wantsFire = autoFire || keys.Space || keys.KeyJ || pointerDown || touchFiring;
+    const wantsFire = keys.Space || keys.KeyJ || touchFiring || mouseRightFiring;
     if (wantsFire && ship.fireCd <= 0) {
       firePlayerWeapons();
     }
@@ -1658,29 +1838,7 @@ window.XenonGame = (() => {
         continue;
       }
 
-      // Check hit against Vocabulary Capsules (only once clearly visible below HUD!)
-      if (b.kind !== "missile") {
-        for (let j = capsules.length - 1; j >= 0; j--) {
-          const cap = capsules[j];
-          if (cap.y < HUD_H + 14) continue;
-          if (Math.abs(b.x - cap.x) <= cap.w * 0.5 && Math.abs(b.y - cap.y) <= cap.h * 0.5) {
-            cap.hp -= 1;
-            cap.hitFlash = 0.12;
-            hit = true;
-            if (cap.hp <= 0) {
-              resolveCapsule(cap);
-            } else {
-              sfx("hit");
-              spawnExplosion(b.x, b.y, ["#7cf4ff", "#ffe478"], 4, 90, false);
-            }
-            break;
-          }
-        }
-        if (hit) {
-          pBullets.splice(i, 1);
-          continue;
-        }
-      }
+      // Vocabulary Space Capsules are indestructible and must be collected by flying into them.
     }
 
     // Update Enemies
@@ -1758,15 +1916,13 @@ window.XenonGame = (() => {
       }
     }
 
-    // Update Vocabulary Space Capsules
+    // Update Vocabulary Space Capsules (indestructible — collect with ship!)
     for (let i = capsules.length - 1; i >= 0; i--) {
       const cap = capsules[i];
       cap.bob += dt * 3.2;
       cap.y += cap.vy * dt;
-      if (cap.hitFlash > 0) cap.hitFlash = Math.max(0, cap.hitFlash - dt);
 
-      // Direct collision with ship also triggers the capsule!
-      if (Math.abs(ship.x - cap.x) < cap.w * 0.48 + 16 && Math.abs(ship.y - cap.y) < cap.h * 0.48 + 16) {
+      if (Math.abs(ship.x - cap.x) < cap.w * 0.44 + 10 && Math.abs(ship.y - cap.y) < cap.h * 0.44 + 10) {
         resolveCapsule(cap);
         if (state !== "playing" && state !== "boss") return;
         break;
@@ -1882,26 +2038,47 @@ window.XenonGame = (() => {
       }
       ctx.stroke();
 
-      // Riveted steel ribs & glowing bio-conduits scrolling downward
-      const spacing = 72;
+      // Riveted Xenon 2 metallic bulkhead ribs & glowing bio-conduits scrolling downward
+      const spacing = 68;
       const offset = scrollDist % spacing;
       for (let sy = -spacing + offset; sy <= H + spacing; sy += spacing) {
         const wy = scrollDist + (H - sy);
         const w = wallWidthAt(wy, side);
-        const x0 = side === 0 ? 6 : W - w + 10;
-        const rw = Math.max(20, w - 18);
+        const x0 = side === 0 ? 4 : W - w + 8;
+        const rw = Math.max(20, w - 14);
 
-        ctx.fillStyle = sec.wallMid;
-        ctx.fillRect(x0, sy - 10, rw, 20);
-        ctx.strokeStyle = "#0a0e16";
+        const ribGrad = ctx.createLinearGradient(0, sy - 14, 0, sy + 14);
+        ribGrad.addColorStop(0, sec.wallHi);
+        ribGrad.addColorStop(0.28, sec.wallMid);
+        ribGrad.addColorStop(0.82, sec.wallDark);
+        ribGrad.addColorStop(1, "#090d14");
+        ctx.fillStyle = ribGrad;
+        ctx.fillRect(x0, sy - 13, rw, 26);
+
+        ctx.strokeStyle = "#080c14";
         ctx.lineWidth = 2;
-        ctx.strokeRect(x0, sy - 10, rw, 20);
+        ctx.strokeRect(x0, sy - 13, rw, 26);
 
-        // Glowing amber/bio node
-        const nodeX = side === 0 ? w - 14 : W - w + 14;
-        ctx.fillStyle = sec.bioAccent;
+        // Recessed mechanical groove + metallic rivets
+        ctx.fillStyle = "rgba(7, 10, 18, 0.55)";
+        ctx.fillRect(x0 + 5, sy - 3, Math.max(8, rw - 24), 6);
+        ctx.fillStyle = "rgba(220, 238, 255, 0.4)";
+        ctx.fillRect(x0 + 3, sy - 10, 2.4, 2.4);
+        ctx.fillRect(x0 + 3, sy + 7.5, 2.4, 2.4);
+
+        // Glowing amber/bio conduit node with halo
+        const nodeX = side === 0 ? w - 13 : W - w + 13;
+        const nodeGlow = ctx.createRadialGradient(nodeX, sy, 1, nodeX, sy, 11);
+        nodeGlow.addColorStop(0, sec.bioAccent);
+        nodeGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = nodeGlow;
         ctx.beginPath();
-        ctx.arc(nodeX, sy, 4.2, 0, Math.PI * 2);
+        ctx.arc(nodeX, sy, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fff6d6";
+        ctx.beginPath();
+        ctx.arc(nodeX, sy, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1913,104 +2090,119 @@ window.XenonGame = (() => {
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.bank);
 
-    // Thruster flames
-    const flicker = 14 + Math.sin(elapsedTime * 42) * 5;
-    for (const tx of [-11, 11]) {
-      const grad = ctx.createLinearGradient(tx, 16, tx, 20 + flicker);
-      grad.addColorStop(0, "#fff8cf");
-      grad.addColorStop(0.45, "#ffae3d");
-      grad.addColorStop(1, "rgba(255, 74, 38, 0)");
+    // Animated twin Xenon 2 afterburner plasma plumes
+    const flicker = 16 + Math.sin(elapsedTime * 46) * 6;
+    for (const tx of [-9, 9]) {
+      const grad = ctx.createLinearGradient(tx, 20, tx, 26 + flicker);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.32, "#7cf4ff");
+      grad.addColorStop(0.68, "#ff9f38");
+      grad.addColorStop(1, "rgba(255, 68, 32, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(tx - 5, 16);
-      ctx.lineTo(tx + 5, 16);
-      ctx.lineTo(tx, 20 + flicker);
+      ctx.moveTo(tx - 5.5, 20);
+      ctx.lineTo(tx + 5.5, 20);
+      ctx.lineTo(tx, 26 + flicker);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Visible Side-Gun Wing Pods (when upgraded!)
+    // Visible Upgraded Side-Gun Wing Pods (armored chrome wing blasters)
     if (upgrades.sideGuns > 0 || (ship.overdriveTimer > 0 && ship.overdriveType === "side")) {
-      ctx.fillStyle = "#52667f";
-      ctx.strokeStyle = "#111622";
-      ctx.lineWidth = 2;
-      ctx.fillRect(-31, -6, 9, 18);
-      ctx.strokeRect(-31, -6, 9, 18);
-      ctx.fillRect(22, -6, 9, 18);
-      ctx.strokeRect(22, -6, 9, 18);
-      ctx.fillStyle = "#75ffb8";
-      ctx.fillRect(-30, -10, 5, 5);
-      ctx.fillRect(25, -10, 5, 5);
+      for (const sgn of [-1, 1]) {
+        const px = sgn < 0 ? -36 : 26;
+        const podGrad = ctx.createLinearGradient(px, -10, px + 10, 12);
+        podGrad.addColorStop(0, "#b9cce0");
+        podGrad.addColorStop(0.5, "#596e87");
+        podGrad.addColorStop(1, "#222c3a");
+        ctx.fillStyle = podGrad;
+        ctx.strokeStyle = "#0b0f17";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px, -8, 10, 20, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#6bffb8";
+        ctx.fillRect(px + 2.5, -13, 5, 6);
+      }
     }
 
-    // Visible Rear Gun Pod
+    // Visible Rear Tail Laser Pod
     if (upgrades.rearGun > 0) {
-      ctx.fillStyle = "#8a5a42";
-      ctx.fillRect(-5, 16, 10, 9);
+      ctx.fillStyle = "#9e6b46";
+      ctx.strokeStyle = "#0b0f17";
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-5, 22, 10, 10);
+      ctx.strokeRect(-5, 22, 10, 10);
+      ctx.fillStyle = "#ffb84d";
+      ctx.fillRect(-2.5, 30, 5, 4);
     }
 
-    // Main Xenon 2 Gunmetal & Chrome Fighter Silhouette
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#0e121b";
-    ctx.lineWidth = 2.5;
-
-    // Swept metallic wings
-    ctx.fillStyle = "#5a6b82";
-    ctx.beginPath();
-    ctx.moveTo(0, -28);
-    ctx.lineTo(26, 12);
-    ctx.lineTo(22, 18);
-    ctx.lineTo(10, 14);
-    ctx.lineTo(-10, 14);
-    ctx.lineTo(-22, 18);
-    ctx.lineTo(-26, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner chrome fuselage
-    ctx.fillStyle = "#aebfd4";
-    ctx.beginPath();
-    ctx.moveTo(0, -32);
-    ctx.lineTo(11, 2);
-    ctx.lineTo(9, 18);
-    ctx.lineTo(-9, 18);
-    ctx.lineTo(-11, 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Amber wing stripes
-    ctx.fillStyle = ship.overdriveTimer > 0 ? "#6bffb8" : "#f0a43c";
-    ctx.fillRect(-19, 4, 7, 10);
-    ctx.fillRect(12, 4, 7, 10);
-
-    // Glowing cockpit canopy
-    ctx.fillStyle = "#3dd8ff";
-    ctx.beginPath();
-    ctx.ellipse(0, -6, 4.8, 10.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#d9fbff";
-    ctx.beginPath();
-    ctx.ellipse(-1.4, -10, 1.8, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Active Energy Shield Ring
-    if (ship.shieldHp > 0) {
-      ctx.strokeStyle = "rgba(114, 245, 255, 0.72)";
+    const playerSp = SPRITES.player;
+    if (playerSp) {
+      const sh = 74;
+      const sw = sh * playerSp.aspect;
+      ctx.drawImage(playerSp.canvas, -sw / 2, -sh / 2 - 2, sw, sh);
+    } else {
+      // Fallback metallic vector fighter while sprite loads
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0e121b";
       ctx.lineWidth = 2.5;
+      ctx.fillStyle = "#5a6b82";
       ctx.beginPath();
-      ctx.arc(0, -2, 34 + Math.sin(elapsedTime * 8) * 1.8, 0, Math.PI * 2);
+      ctx.moveTo(0, -28);
+      ctx.lineTo(26, 12);
+      ctx.lineTo(22, 18);
+      ctx.lineTo(10, 14);
+      ctx.lineTo(-10, 14);
+      ctx.lineTo(-22, 18);
+      ctx.lineTo(-26, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#aebfd4";
+      ctx.beginPath();
+      ctx.moveTo(0, -32);
+      ctx.lineTo(11, 2);
+      ctx.lineTo(9, 18);
+      ctx.lineTo(-9, 18);
+      ctx.lineTo(-11, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#3dd8ff";
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 4.8, 10.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Active Energy Shield Bubble
+    if (ship.shieldHp > 0) {
+      const sr = 38 + Math.sin(elapsedTime * 8) * 1.8;
+      const shGrad = ctx.createRadialGradient(0, -2, sr * 0.65, 0, -2, sr);
+      shGrad.addColorStop(0, "rgba(114, 245, 255, 0)");
+      shGrad.addColorStop(1, "rgba(114, 245, 255, 0.28)");
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.arc(0, -2, sr, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(114, 245, 255, 0.78)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -2, sr, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // Overdrive Aura
     if (ship.overdriveTimer > 0) {
-      ctx.strokeStyle = "rgba(107, 255, 184, 0.55)";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = "rgba(107, 255, 184, 0.65)";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 4]);
       ctx.beginPath();
-      ctx.arc(0, -2, 39, elapsedTime * 3, elapsedTime * 3 + Math.PI * 2);
+      ctx.arc(0, -2, 43, elapsedTime * 3.4, elapsedTime * 3.4 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -2022,6 +2214,42 @@ window.XenonGame = (() => {
     ctx.save();
     ctx.translate(e.x, e.y);
     const flash = e.hitFlash > 0;
+    const sp = SPRITES[e.type];
+
+    if (sp) {
+      let sh = 58;
+      let ox = 0;
+      let oy = 0;
+      if (e.type === "mite") {
+        sh = 56;
+        ctx.rotate(Math.cos(e.phase * 3.8) * 0.14);
+        ctx.scale(1 + Math.sin(e.phase * 18) * 0.055, 1);
+      } else if (e.type === "beetle") {
+        sh = 68;
+        ctx.rotate(Math.sin(e.phase * 4) * 0.055);
+      } else if (e.type === "jelly") {
+        sh = 72;
+        const p = Math.sin(e.phase * 6) * 0.06;
+        ctx.scale(1 + p, 1 - p * 0.8);
+      } else if (e.type === "turret") {
+        sh = 48;
+        ox = 4;
+        const ang = Math.atan2(ship.y - e.y, ship.x - e.x);
+        ctx.rotate(ang);
+      }
+
+      const sw = sh * sp.aspect;
+      ctx.drawImage(sp.canvas, -sw / 2 + ox, -sh / 2 + oy, sw, sh);
+      if (flash) {
+        ctx.globalAlpha = 0.8;
+        ctx.drawImage(sp.flash, -sw / 2 + ox, -sh / 2 + oy, sw, sh);
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Procedural fallback while sprite images load
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#10131c";
     ctx.lineWidth = 2.2;
@@ -2033,7 +2261,6 @@ window.XenonGame = (() => {
       ctx.ellipse(0, 0, 16, 12, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Mandibles & wings
       ctx.fillStyle = flash ? "#ffffff" : "#d98f45";
       ctx.beginPath();
       ctx.moveTo(-14, -4);
@@ -2049,59 +2276,21 @@ window.XenonGame = (() => {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#ff4538";
-      ctx.beginPath();
-      ctx.arc(-5, 3, 2.8, 0, Math.PI * 2);
-      ctx.arc(5, 3, 2.8, 0, Math.PI * 2);
-      ctx.fill();
     } else if (e.type === "beetle") {
-      // Heavy armored biomechanical beetle
       ctx.fillStyle = flash ? "#ffffff" : "#4a5d73";
       ctx.beginPath();
       ctx.ellipse(0, 0, 24, 18, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = flash ? "#ffffff" : "#8096b0";
-      ctx.fillRect(-10, -14, 20, 22);
-      ctx.strokeRect(-10, -14, 20, 22);
-      // Glowing twin pincers
-      ctx.fillStyle = "#ff9d3b";
-      ctx.beginPath();
-      ctx.moveTo(-14, 14);
-      ctx.lineTo(-20, 26);
-      ctx.lineTo(-6, 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(14, 14);
-      ctx.lineTo(20, 26);
-      ctx.lineTo(6, 18);
-      ctx.closePath();
-      ctx.fill();
     } else if (e.type === "jelly") {
-      const pulse = Math.sin(e.phase * 6) * 3;
       ctx.fillStyle = flash ? "#ffffff" : "#6e4285";
       ctx.beginPath();
-      ctx.arc(0, -4, 22 + pulse * 0.4, Math.PI, 0);
+      ctx.arc(0, -4, 22, Math.PI, 0);
       ctx.lineTo(22, 8);
       ctx.lineTo(-22, 8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Bio-core
-      ctx.fillStyle = "#ff7ee2";
-      ctx.beginPath();
-      ctx.arc(0, -4, 8, 0, Math.PI * 2);
-      ctx.fill();
-      // Tentacles
-      ctx.strokeStyle = "#b57bd4";
-      ctx.lineWidth = 3;
-      for (const tx of [-13, -4, 5, 14]) {
-        ctx.beginPath();
-        ctx.moveTo(tx, 8);
-        ctx.quadraticCurveTo(tx + Math.sin(e.phase * 7 + tx) * 6, 18, tx, 27);
-        ctx.stroke();
-      }
     } else if (e.type === "turret") {
       ctx.fillStyle = flash ? "#ffffff" : "#5a6372";
       ctx.beginPath();
@@ -2123,61 +2312,60 @@ window.XenonGame = (() => {
     ctx.save();
     ctx.translate(boss.x, boss.y);
     const flash = boss.hitFlash > 0;
-    const pulse = Math.sin(boss.phase * 5) * 4;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#0c1018";
-    ctx.lineWidth = 3;
+    const bossSp = SPRITES.boss;
+    const coreColors = ["#ff6838", "#5bff9a", "#ff5ee2", "#52ebff", "#ff3b3b"];
+    const sectorAura = coreColors[boss.type % coreColors.length];
 
-    // Mechanical side claws / wings
-    ctx.fillStyle = flash ? "#ffffff" : "#445368";
-    ctx.beginPath();
-    ctx.moveTo(-45, -24);
-    ctx.lineTo(-98, -10 + pulse);
-    ctx.lineTo(-86, 44);
-    ctx.lineTo(-42, 30);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (bossSp) {
+      const breathe = 1 + Math.sin(boss.phase * 4.2) * 0.025;
+      const bw = (isPortrait ? 184 : 220) * breathe;
+      const bh = bw / bossSp.aspect;
 
-    ctx.beginPath();
-    ctx.moveTo(45, -24);
-    ctx.lineTo(98, -10 - pulse);
-    ctx.lineTo(86, 44);
-    ctx.lineTo(42, 30);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      // Menacing sector-colored reactor glow beneath the biomechanical dreadnought
+      const aura = ctx.createRadialGradient(0, -4, 14, 0, -4, bw * 0.56);
+      aura.addColorStop(0, `${sectorAura}55`);
+      aura.addColorStop(0.55, `${sectorAura}1a`);
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -4, bw * 0.56, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Central armored biomechanical hull
-    const hullColors = ["#5d4449", "#375942", "#693e58", "#2d5d7a", "#782f34"];
-    ctx.fillStyle = flash ? "#ffffff" : hullColors[boss.type % hullColors.length];
-    ctx.beginPath();
-    ctx.roundRect(-62, -40, 124, 78, 18);
-    ctx.fill();
-    ctx.stroke();
+      ctx.drawImage(bossSp.canvas, -bw / 2, -bh / 2, bw, bh);
 
-    // Ribbed plates
-    ctx.fillStyle = flash ? "#ffffff" : "#879cb5";
-    ctx.fillRect(-46, -28, 92, 14);
-    ctx.strokeRect(-46, -28, 92, 14);
+      // Subtle sector-colored central eye pulse
+      ctx.globalCompositeOperation = "lighter";
+      const eyeGlow = ctx.createRadialGradient(0, -bh * 0.06, 2, 0, -bh * 0.06, 22 + Math.sin(boss.phase * 8) * 4);
+      eyeGlow.addColorStop(0, "#ffffff");
+      eyeGlow.addColorStop(0.4, sectorAura);
+      eyeGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = eyeGlow;
+      ctx.beginPath();
+      ctx.arc(0, -bh * 0.06, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
 
-    // Pulsing Alien Core / Eyes
-    const coreGrad = ctx.createRadialGradient(0, 6, 4, 0, 6, 26);
-    coreGrad.addColorStop(0, "#fff4c2");
-    coreGrad.addColorStop(0.5, "#ff7b3b");
-    coreGrad.addColorStop(1, "#a61c2b");
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.arc(0, 6, 20 + Math.sin(boss.phase * 7) * 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Twin laser cannons
-    ctx.fillStyle = "#d99b43";
-    ctx.fillRect(-68, 22, 14, 24);
-    ctx.strokeRect(-68, 22, 14, 24);
-    ctx.fillRect(54, 22, 14, 24);
-    ctx.strokeRect(54, 22, 14, 24);
+      if (flash) {
+        ctx.globalAlpha = 0.78;
+        ctx.drawImage(bossSp.flash, -bw / 2, -bh / 2, bw, bh);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      // Procedural fallback while boss sprite loads
+      const pulse = Math.sin(boss.phase * 5) * 4;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0c1018";
+      ctx.lineWidth = 3;
+      ctx.fillStyle = flash ? "#ffffff" : "#445368";
+      ctx.beginPath();
+      ctx.roundRect(-62, -40, 124, 78, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = sectorAura;
+      ctx.beginPath();
+      ctx.arc(0, 6, 20 + pulse * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
 
@@ -2206,40 +2394,49 @@ window.XenonGame = (() => {
     ctx.translate(cap.x, cap.y + Math.sin(cap.bob) * 3);
     const hw = cap.w / 2;
     const hh = cap.h / 2;
-    const flash = cap.hitFlash > 0;
+    const pulse = 0.55 + 0.45 * Math.sin(cap.bob * 1.8);
 
-    // Outer metallic cryo-capsule frame (neutral color so player must KNOW the vocab!)
+    // Indestructible armored cryo-capsule frame (neutral color so player must KNOW the vocab!)
     ctx.lineJoin = "round";
-    ctx.fillStyle = flash ? "#ffffff" : "#182436";
-    ctx.strokeStyle = flash ? "#ffe478" : "#6ea8d6";
-    ctx.lineWidth = 2.6;
+    ctx.fillStyle = "#162336";
+    ctx.strokeStyle = "#7cb8e8";
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(-hw, -hh, cap.w, cap.h, 14);
     ctx.fill();
     ctx.stroke();
 
-    // Metallic end-caps (Xenon 2 space pod silhouette)
-    ctx.fillStyle = "#536880";
+    // Inner armored bevel ring
+    ctx.strokeStyle = "rgba(182, 224, 255, 0.28)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-hw + 3, -hh + 3, cap.w - 6, cap.h - 6, 11);
+    ctx.stroke();
+
+    // Heavy titanium end-caps (indestructible Xenon 2 space pod silhouette)
+    ctx.fillStyle = "#5d748f";
     ctx.fillRect(-hw + 4, -hh + 6, 12, cap.h - 12);
     ctx.fillRect(hw - 16, -hh + 6, 12, cap.h - 12);
 
-    // Subtle glowing top energy bar
+    // Pulsing docking beacons on end-caps (signals collectible pod)
+    ctx.fillStyle = `rgba(255, 212, 102, ${0.45 + pulse * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(-hw + 10, 0, 2.8, 0, Math.PI * 2);
+    ctx.arc(hw - 10, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle glowing top & bottom docking rails
     ctx.fillStyle = "#f2b84b";
     ctx.fillRect(-hw + 22, -hh + 4, cap.w - 44, 3);
-
-    // Damage progress pips if being shot
-    if (cap.hp < cap.maxHp) {
-      const dmgRatio = 1 - cap.hp / cap.maxHp;
-      ctx.fillStyle = "#ffe478";
-      ctx.fillRect(-hw + 22, hh - 7, (cap.w - 44) * dmgRatio, 3.5);
-    }
+    ctx.fillStyle = "rgba(124, 184, 232, 0.55)";
+    ctx.fillRect(-hw + 22, hh - 7, cap.w - 44, 2.5);
 
     // Crisp high-contrast vocabulary word
     ctx.font = '700 16px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#f4f8ff";
-    ctx.fillText(cap.text, 0, 1, cap.w - 38);
+    ctx.fillText(cap.text, 0, 1, cap.w - 36);
 
     ctx.restore();
   }
@@ -2520,7 +2717,8 @@ window.XenonGame = (() => {
   /* ---------- Input Handlers ---------- */
   function clearInputs() {
     for (const k of Object.keys(keys)) keys[k] = false;
-    pointerDown = false;
+    pointerSteerDown = false;
+    mouseRightFiring = false;
     pointerTarget = null;
     touchFiring = false;
     joyState.active = false;
@@ -2574,32 +2772,104 @@ window.XenonGame = (() => {
     };
   }
 
+  function isPlayableCanvasState() {
+    return isOpen && (state === "playing" || state === "boss" || state === "bossWarn");
+  }
+
   canvas.addEventListener("pointerdown", (event) => {
-    if (!isOpen || (state !== "playing" && state !== "boss" && state !== "bossWarn")) return;
-    if (event.button === 2) {
-      event.preventDefault();
-      triggerMegablastBomb();
-      return;
-    }
+    if (!isPlayableCanvasState()) return;
     event.preventDefault();
     ensureAC();
-    pointerDown = true;
-    pointerTarget = canvasPoint(event);
-    canvas.setPointerCapture(event.pointerId);
+
+    if (event.pointerType === "touch") {
+      pointerSteerDown = true;
+      pointerTarget = canvasPoint(event);
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
+    // PC Mouse: Left button steers, Right button shoots, Middle button triggers Megablast bomb
+    if (event.button === 1) {
+      triggerMegablastBomb();
+    }
+    pointerSteerDown = (event.buttons & 1) !== 0 || event.button === 0;
+    mouseRightFiring = (event.buttons & 2) !== 0 || event.button === 2;
+    if (pointerSteerDown) {
+      pointerTarget = canvasPoint(event);
+    }
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
   });
+
+  canvas.addEventListener("mousedown", (event) => {
+    if (!isPlayableCanvasState()) return;
+    ensureAC();
+    if (event.button === 1) {
+      event.preventDefault();
+      triggerMegablastBomb();
+    }
+    pointerSteerDown = (event.buttons & 1) !== 0 || event.button === 0;
+    mouseRightFiring = (event.buttons & 2) !== 0 || event.button === 2;
+    if (pointerSteerDown) {
+      pointerTarget = canvasPoint(event);
+    }
+  });
+
   canvas.addEventListener("pointermove", (event) => {
-    if (!pointerDown) return;
-    pointerTarget = canvasPoint(event);
-  });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    canvas.addEventListener(ev, () => {
-      pointerDown = false;
+    if (event.pointerType === "touch") {
+      if (!pointerSteerDown) return;
+      pointerTarget = canvasPoint(event);
+      return;
+    }
+    if (!isPlayableCanvasState()) return;
+    pointerSteerDown = (event.buttons & 1) !== 0;
+    mouseRightFiring = (event.buttons & 2) !== 0;
+    if (pointerSteerDown) {
+      pointerTarget = canvasPoint(event);
+    } else {
       pointerTarget = null;
+    }
+  });
+
+  window.addEventListener("mouseup", (event) => {
+    if (!isOpen) return;
+    pointerSteerDown = (event.buttons & 1) !== 0 && event.button !== 0;
+    mouseRightFiring = (event.buttons & 2) !== 0 && event.button !== 2;
+    if (!pointerSteerDown) {
+      pointerTarget = null;
+    }
+  });
+
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(ev, (event) => {
+      if (event.pointerType === "touch") {
+        pointerSteerDown = false;
+        pointerTarget = null;
+        return;
+      }
+      pointerSteerDown = (event.buttons & 1) !== 0;
+      mouseRightFiring = (event.buttons & 2) !== 0;
+      if (!pointerSteerDown) {
+        pointerTarget = null;
+      }
     });
   }
+
   canvas.addEventListener("contextmenu", (e) => {
     if (isOpen) e.preventDefault();
   });
+  if (stageEl) {
+    stageEl.addEventListener("contextmenu", (e) => {
+      if (isOpen) e.preventDefault();
+    });
+  }
 
   // Virtual Analog Joystick
   if (joystickEl && joyKnobEl) {
@@ -2704,12 +2974,6 @@ window.XenonGame = (() => {
   if (speechBtn) {
     speechBtn.addEventListener("click", () => {
       speechEnabled = !speechEnabled;
-      syncToggleButtons();
-    });
-  }
-  if (autofireBtn) {
-    autofireBtn.addEventListener("click", () => {
-      autoFire = !autoFire;
       syncToggleButtons();
     });
   }
