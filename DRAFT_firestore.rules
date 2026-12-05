@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidProfileId(profileId) {
+      return profileId is string && profileId.size() >= 2 && profileId.size() <= 40 && profileId.matches('^p[a-z0-9]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -33,6 +37,16 @@ service cloud.firestore {
       return isSignedIn()
         && isEmailVerified()
         && request.auth.token.email == 'ahuf77@gmail.com';
+    }
+
+    // Master Gate helper for playerProfiles subcollections (words & stats)
+    function parentProfileAccessible(profileId) {
+      return exists(/databases/$(database)/documents/playerProfiles/$(profileId))
+        && (
+          get(/databases/$(database)/documents/playerProfiles/$(profileId)).data.isShared == true
+          || get(/databases/$(database)/documents/playerProfiles/$(profileId)).data.ownerUid == request.auth.uid
+          || isAdmin()
+        );
     }
 
     // Deterministic 1-doc-per-(game, normalized player name) slot: {game}_p{hash}
@@ -99,6 +113,111 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Pillar 2: Validation Blueprint matching firebase-blueprint.json PlayerProfile
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll(['displayName', 'normalizedName', 'ownerUid', 'isShared', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'normalizedName', 'ownerUid', 'isShared', 'createdAt', 'updatedAt'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 30
+        && data.normalizedName is string
+        && data.normalizedName.size() >= 1
+        && data.normalizedName.size() <= 30
+        && data.normalizedName == data.displayName.lower()
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.isShared is bool
+        && data.isShared == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isProfileRenameAction() {
+      return existing().isShared == true
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().normalizedName == existing().normalizedName
+        && incoming().isShared == existing().isShared
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // Pillar 2: Validation Blueprint matching firebase-blueprint.json PlayerVocabularyWord
+    function isValidPlayerWord(data, profileId) {
+      return data.keys().hasAll(['profileId', 'ownerUid', 'german', 'english', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['profileId', 'ownerUid', 'german', 'english', 'isActive', 'createdAt', 'updatedAt'])
+        && data.profileId is string
+        && data.profileId == profileId
+        && isValidProfileId(data.profileId)
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.german is string
+        && data.german.size() >= 1
+        && data.german.size() <= 60
+        && data.english is string
+        && data.english.size() >= 1
+        && data.english.size() <= 60
+        && data.isActive is bool
+        && data.isActive == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isPlayerWordEditAction() {
+      return incoming().profileId == existing().profileId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().isActive == existing().isActive
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // Pillar 2: Validation Blueprint matching firebase-blueprint.json PlayerWordStat
+    function isValidWordStat(data, profileId, wordId) {
+      return data.keys().hasAll(['profileId', 'wordId', 'ownerUid', 'right', 'wrong', 'category', 'correctStreak', 'isActive', 'firstSeenAt', 'updatedAt'])
+        && data.keys().hasOnly(['profileId', 'wordId', 'ownerUid', 'right', 'wrong', 'category', 'correctStreak', 'isActive', 'firstSeenAt', 'updatedAt'])
+        && data.profileId is string
+        && data.profileId == profileId
+        && isValidProfileId(data.profileId)
+        && data.wordId is string
+        && data.wordId == wordId
+        && isValidId(data.wordId)
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.right is int
+        && data.right >= 0
+        && data.right <= 1000000
+        && data.wrong is int
+        && data.wrong >= 0
+        && data.wrong <= 1000000
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 16
+        && (data.category == 'nochNicht' || data.category == 'soLala' || data.category == 'sicher')
+        && data.correctStreak is int
+        && data.correctStreak >= 0
+        && data.correctStreak <= 2
+        && data.isActive is bool
+        && data.isActive == true
+        && data.firstSeenAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isWordStatProgressAction() {
+      return incoming().profileId == existing().profileId
+        && incoming().wordId == existing().wordId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().isActive == existing().isActive
+        && incoming().firstSeenAt == existing().firstSeenAt
+        && incoming().updatedAt == request.time
+        && incoming().right >= existing().right
+        && incoming().wrong >= existing().wrong;
+    }
+
     match /highscores/{scoreId} {
       // Public leaderboard reads with explicit resource.data boundary enforcement (no PII stored)
       allow get: if isValidId(scoreId)
@@ -150,6 +269,112 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
         && isValidId(wordId);
+    }
+
+    match /playerProfiles/{profileId} {
+      allow get: if isSignedIn()
+        && isValidProfileId(profileId)
+        && (resource == null || existing().isShared == true || existing().ownerUid == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.isShared == true || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidProfileId(profileId)
+        && isValidPlayerProfile(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidProfileId(profileId)
+        && isValidPlayerProfile(incoming())
+        && (
+          isAdmin()
+          || (isProfileRenameAction() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn()
+        && isValidProfileId(profileId)
+        && (isAdmin() || existing().ownerUid == request.auth.uid);
+
+      match /words/{wordId} {
+        allow get: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && parentProfileAccessible(profileId)
+          && (resource == null || existing().isActive == true || isAdmin());
+
+        allow list: if isSignedIn()
+          && isValidProfileId(profileId)
+          && resource.data.profileId == profileId
+          && (resource.data.isActive == true || isAdmin())
+          && parentProfileAccessible(profileId);
+
+        allow create: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && isValidPlayerWord(incoming(), profileId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentProfileAccessible(profileId);
+
+        allow update: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && isValidPlayerWord(incoming(), profileId)
+          && parentProfileAccessible(profileId)
+          && (
+            isAdmin()
+            || (isPlayerWordEditAction() && incoming().diff(existing()).affectedKeys().hasOnly(['german', 'english', 'updatedAt']))
+          );
+
+        allow delete: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && parentProfileAccessible(profileId)
+          && (isAdmin() || existing().isActive == true);
+      }
+
+      match /stats/{wordId} {
+        allow get: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && parentProfileAccessible(profileId)
+          && (resource == null || existing().isActive == true || isAdmin());
+
+        allow list: if isSignedIn()
+          && isValidProfileId(profileId)
+          && resource.data.profileId == profileId
+          && (resource.data.isActive == true || isAdmin())
+          && parentProfileAccessible(profileId);
+
+        allow create: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && isValidWordStat(incoming(), profileId, wordId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().firstSeenAt == request.time
+          && incoming().updatedAt == request.time
+          && parentProfileAccessible(profileId);
+
+        allow update: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && isValidWordStat(incoming(), profileId, wordId)
+          && parentProfileAccessible(profileId)
+          && (
+            isAdmin()
+            || (isWordStatProgressAction() && incoming().diff(existing()).affectedKeys().hasOnly(['right', 'wrong', 'category', 'correctStreak', 'updatedAt']))
+          );
+
+        allow delete: if isSignedIn()
+          && isValidProfileId(profileId)
+          && isValidId(wordId)
+          && parentProfileAccessible(profileId)
+          && (isAdmin() || existing().ownerUid == request.auth.uid);
+      }
     }
   }
 }

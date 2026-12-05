@@ -15,14 +15,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261205-2">
+  <link rel="stylesheet" href="style.css?v=20261205-3">
   <script type="module" src="/src/firebase-highscores.ts"></script>
-  <script src="menu.js?v=20261205-2" defer></script>
-  <script src="audio.js?v=20261205-2" defer></script>
-  <script src="game.js?v=20261205-2" defer></script>
-  <script src="boss.js?v=20261205-2" defer></script>
-  <script src="underwater.js?v=20261205-2" defer></script>
-  <script src="xenon.js?v=20261205-2" defer></script>
+  <script src="menu.js?v=20261205-3" defer></script>
+  <script src="audio.js?v=20261205-3" defer></script>
+  <script src="game.js?v=20261205-3" defer></script>
+  <script src="boss.js?v=20261205-3" defer></script>
+  <script src="underwater.js?v=20261205-3" defer></script>
+  <script src="xenon.js?v=20261205-3" defer></script>
 </head>
 <body>
   <main class="page">
@@ -59,7 +59,7 @@
             </div>
           </form>
           <p id="profile-status" class="form-status" role="status" aria-live="polite"></p>
-          <small class="local-note">Profile, Lernstände und eigene Wörter bleiben lokal im Browser; globale Highscores werden automatisch mit deinem Profilnamen gespeichert.</small>
+          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle drei Spiele synchronisiert.</small>
         </div>
       </div>
 
@@ -144,26 +144,26 @@
         <section class="panel vocabulary-panel" id="vocab-section">
           <div class="panel-heading panel-heading-wrap">
             <div>
-              <p class="overline">Zentral &amp; Lokal</p>
+              <p class="overline">Online synchronisiert</p>
               <h2>Vokabeln verwalten</h2>
             </div>
             <div class="highscore-scope-tabs" role="tablist" aria-label="Wortschatz-Ansicht">
-              <button type="button" id="vocab-scope-learning" class="scope-tab is-active" role="tab" aria-selected="true">Lernen &amp; Lokal</button>
+              <button type="button" id="vocab-scope-learning" class="scope-tab is-active" role="tab" aria-selected="true">Lernen &amp; Statistik</button>
               <button type="button" id="vocab-scope-base" class="scope-tab" role="tab" aria-selected="false">Basiswortschatz</button>
             </div>
           </div>
 
           <div id="vocab-learning-pane">
-            <p class="panel-copy">Der zentrale Basiswortschatz wird automatisch online geladen. Eigene Wörter und CSV-Importe ergänzt du lokal in diesem Browser.</p>
+            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle drei Spiele synchronisiert.</p>
             <p id="stats-profile" class="panel-copy stats-profile-line" aria-live="polite"></p>
             <fieldset id="word-editor">
               <form id="word-form" class="word-add">
-                <label><span>Deutsch (lokal)</span><input id="word-german" maxlength="60" required placeholder="z. B. der Mond"></label>
-                <label><span>Englisch (lokal)</span><input id="word-english" maxlength="60" required placeholder="z. B. moon"></label>
-                <button type="submit">Lokal hinzufügen</button>
+                <label><span>Deutsch (online)</span><input id="word-german" maxlength="60" required placeholder="z. B. der Mond"></label>
+                <label><span>Englisch (online)</span><input id="word-english" maxlength="60" required placeholder="z. B. moon"></label>
+                <button type="submit">Online hinzufügen</button>
               </form>
               <div class="csv-import">
-                <button type="button" id="csv-import-button">CSV lokal importieren</button>
+                <button type="button" id="csv-import-button">CSV online importieren</button>
                 <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
                 <span>Format: Deutsch;Englisch (oder Englisch;Deutsch mit Kopfzeile) · UTF-8</span>
               </div>
@@ -189,7 +189,7 @@
                 <div class="vocab-date-scale" id="vocab-date-scale"></div>
                 <p id="vocab-date-note" class="vocab-date-note" hidden></p>
               </div>
-              <div class="word-head"><span>Deutsch / Englisch</span><span>Richtig / Falsch · Herkunft</span></div>
+              <div class="word-head"><span>Deutsch / Englisch</span><span>Statistik · Eintragedatum</span></div>
               <div id="word-list" class="word-list"></div>
             </fieldset>
           </div>

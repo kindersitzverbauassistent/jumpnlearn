@@ -187,6 +187,7 @@ const highscoreSubtitle = document.getElementById("highscore-subtitle");
 const cloudAuthStatus = document.getElementById("cloud-auth-status");
 const highscoreCleanupBtn = document.getElementById("highscore-cleanup-btn");
 const storageStatus = document.getElementById("storage-status");
+const CLOUD_MIGRATED_KEY = "wortwelten-cloud-migrated-v1";
 let dataWritable = true;
 let highscoreScope = "global";
 let vocabScope = "learning";
@@ -199,9 +200,21 @@ let cloudBaseWords = [];
 let cloudBaseLoaded = false;
 let cloudBaseError = "";
 let cloudBaseBusy = false;
+let cloudProfiles = [];
+let cloudProfilesLoaded = false;
+let cloudPlayerWords = [];
+let cloudPlayerWordsLoaded = false;
+let cloudPlayerStats = [];
+let cloudPlayerStatsMap = new Map();
+let cloudProfileSyncError = "";
+let cloudPlayerBusy = false;
+let unsubscribeActiveProfile = null;
+let subscribedProfileName = "";
+let legacyMigrationRunning = false;
 let cloudBridgeAttached = false;
 const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "" };
 let appData = {
+  cloudSyncVersion: 2,
   name: "",
   words: defaultWords.map(([german, english], i) => ({ id: `starter-${i}`, german, english, right: 0, wrong: 0 })),
   localWords: [],
@@ -210,6 +223,7 @@ let appData = {
   underwaterHighscores: [],
   xenonHighscores: [],
   profiles: [],
+  vocabDateFilter: null,
   learningStatsVersion: 1,
   starterVocabularyVersion: 1,
   localVocabularyVersion: 1
@@ -261,7 +275,16 @@ function validWordItem(word) {
 }
 
 function validAppData(data) {
-  return data && typeof data.name === "string" && Array.isArray(data.words) && data.words.length >= 2 &&
+  if (!data || typeof data.name !== "string") return false;
+  if (data.cloudSyncVersion === 2) {
+    return (data.highscores === undefined || validHighscoreList(data.highscores)) &&
+      (data.underwaterHighscores === undefined || validHighscoreList(data.underwaterHighscores)) &&
+      (data.xenonHighscores === undefined || validHighscoreList(data.xenonHighscores)) &&
+      (data.vocabDateFilter == null || (typeof data.vocabDateFilter === "object" &&
+        (data.vocabDateFilter.from == null || typeof data.vocabDateFilter.from === "string") &&
+        (data.vocabDateFilter.to == null || typeof data.vocabDateFilter.to === "string")));
+  }
+  return Array.isArray(data.words) && data.words.length >= 2 &&
     data.words.every(validWordItem) &&
     new Set(data.words.map(word => word.id)).size === data.words.length &&
     new Set(data.words.map(word => word.english.trim().toLocaleLowerCase())).size === data.words.length &&
@@ -292,89 +315,82 @@ function validAppData(data) {
       new Set(data.profiles.map(profile => nameKey(profile.name))).size === data.profiles.length));
 }
 
+let legacyLocalSnapshot = null;
+let hasCompletedCloudMigration = false;
 try {
+  hasCompletedCloudMigration = localStorage.getItem(CLOUD_MIGRATED_KEY) === "1";
   const saved = localStorage.getItem(storageKey);
   if (saved !== null) {
     const parsed = JSON.parse(saved);
     if (!validAppData(parsed)) throw new Error("Die gespeicherten Daten haben ein ungültiges Format");
-    appData = parsed;
+    if (parsed.cloudSyncVersion === 2) {
+      appData = {
+        ...appData,
+        name: parsed.name || "",
+        vocabDateFilter: parsed.vocabDateFilter || null,
+        highscores: parsed.highscores || [],
+        underwaterHighscores: parsed.underwaterHighscores || [],
+        xenonHighscores: parsed.xenonHighscores || [],
+      };
+      hasCompletedCloudMigration = true;
+    } else {
+      const legacyLocalWords = Array.isArray(parsed.localWords)
+        ? parsed.localWords
+        : (parsed.words || []).filter(w => !String(w.id || "").startsWith("starter-"));
+      const legacyProfiles = Array.isArray(parsed.profiles)
+        ? parsed.profiles
+        : (parsed.name && parsed.name.trim() ? [{ name: parsed.name.trim(), stats: [] }] : []);
+      if (!hasCompletedCloudMigration && (legacyProfiles.length > 0 || legacyLocalWords.length > 0)) {
+        legacyLocalSnapshot = {
+          profiles: legacyProfiles.map(p => ({
+            name: p.name,
+            stats: (p.stats || []).filter(s => s && (s.right > 0 || s.wrong > 0)),
+          })),
+          localWords: legacyLocalWords.map(w => ({
+            id: w.id,
+            german: w.german,
+            english: w.english,
+          })),
+        };
+      }
+      appData = {
+        ...appData,
+        name: parsed.name || "",
+        vocabDateFilter: parsed.vocabDateFilter || null,
+        baseWordsCache: parsed.baseWordsCache || [],
+        highscores: parsed.highscores || [],
+        underwaterHighscores: parsed.underwaterHighscores || [],
+        xenonHighscores: parsed.xenonHighscores || [],
+      };
+    }
+  } else {
+    hasCompletedCloudMigration = true;
   }
 } catch (error) {
   showStorageError(error);
 }
 
 function saveAppData(next) {
+  appData = next;
   if (!dataWritable) return false;
+  // Do not overwrite unmigrated legacy local data until cloud migration finishes
+  if (legacyLocalSnapshot && !hasCompletedCloudMigration) {
+    return true;
+  }
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    appData = next;
+    const lightweightPrefs = {
+      cloudSyncVersion: 2,
+      name: next.name || "",
+      vocabDateFilter: next.vocabDateFilter || null,
+      highscores: next.highscores || [],
+      underwaterHighscores: next.underwaterHighscores || [],
+      xenonHighscores: next.xenonHighscores || [],
+    };
+    localStorage.setItem(storageKey, JSON.stringify(lightweightPrefs));
     return true;
   } catch (error) {
     showStorageError(error);
     return false;
-  }
-}
-
-if (dataWritable && appData.profiles === undefined) {
-  const owner = appData.run ? appData.run.name.trim() : appData.name.trim();
-  const previous = new Map((appData.vocabularyArchive || []).map(word => [word.id, word]));
-  for (const word of appData.words) previous.set(word.id, word);
-  const stats = [...previous.values()].map(({ id, right, wrong }) => ({ id, right, wrong }));
-  const profiles = owner ? [{ name: owner, stats, run: appData.run || null }] : [];
-  const migrated = { ...appData, name: owner || appData.name, profiles };
-  const saved = saveAppData(migrated);
-  if (!saved) appData = migrated;
-  if (saved && !owner && stats.some(item => item.right || item.wrong)) {
-    wordStatus.textContent = "Frühere Statistiken ohne zugeordneten Namen bleiben in den gespeicherten Browserdaten erhalten.";
-  }
-}
-
-function resetLearningStatistics(data) {
-  const reset = {
-    ...data,
-    learningStatsVersion: 1,
-    words: data.words.map(word => ({ ...word, right: 0, wrong: 0 })),
-    profiles: data.profiles.map(profile => ({ ...profile, stats: [] }))
-  };
-  if (data.vocabularyArchive) {
-    reset.vocabularyArchive = data.vocabularyArchive.map(word => ({ ...word, right: 0, wrong: 0 }));
-  }
-  return reset;
-}
-
-if (dataWritable && appData.learningStatsVersion === undefined) {
-  if (saveAppData(resetLearningStatistics(appData))) {
-    wordStatus.textContent = "Die Vokabelstatistiken wurden einmalig zurückgesetzt.";
-  }
-}
-
-if (dataWritable && appData.linkedVocabulary) {
-  if (saveAppData({ ...appData, linkedVocabulary: false })) {
-    wordStatus.textContent = "Die zuletzt im Browser gespeicherten Vokabeln werden verwendet. Die Textdatei wird nicht mehr synchronisiert.";
-  }
-}
-
-function addStarterVocabulary(data) {
-  const words = [...data.words];
-  const translations = new Set(words.map(word => word.english.trim().toLocaleLowerCase()));
-  const ids = new Set(words.map(word => word.id));
-  defaultWords.forEach(([german, english], index) => {
-    const key = english.trim().toLocaleLowerCase();
-    if (translations.has(key)) return;
-    let id = `starter-${index}`;
-    while (ids.has(id)) id += "-1";
-    ids.add(id);
-    translations.add(key);
-    words.push({ id, german, english, right: 0, wrong: 0 });
-  });
-  return { ...data, words, starterVocabularyVersion: 1 };
-}
-
-if (dataWritable && appData.starterVocabularyVersion === undefined) {
-  const updated = addStarterVocabulary(appData);
-  const added = updated.words.length - appData.words.length;
-  if (saveAppData(updated) && added) {
-    wordStatus.textContent = `${added} neue Startvokabeln wurden ergänzt. Deine bisherigen Vokabeln und Lernstände bleiben erhalten.`;
   }
 }
 
@@ -385,7 +401,7 @@ function inferWordCreatedAt(word) {
     return word.createdAt;
   }
   if (word && typeof word.id === "string") {
-    const match = /^(?:base-fixed-|base-|local-|csv-)(\d{12,14})(?:-|$)/.exec(word.id);
+    const match = /^(?:base-fixed-|base-|local-|csv-|word-mig-|word-)(\d{12,14})(?:-|$)/.exec(word.id);
     if (match) {
       const ms = Number.parseInt(match[1], 10);
       if (Number.isFinite(ms) && ms > 1577836800000 && ms < 4102444800000) {
@@ -593,7 +609,7 @@ function effectiveBaseWordObjects(data = appData) {
   return defaultStarterWordObjects();
 }
 
-function rebuildEffectiveWords(localWords = appData.localWords || [], data = appData) {
+function rebuildEffectiveWords(playerWords = cloudPlayerWords, data = appData) {
   const baseWords = effectiveBaseWordObjects(data);
   const combined = [];
   const seenIds = new Set();
@@ -605,60 +621,37 @@ function rebuildEffectiveWords(localWords = appData.localWords || [], data = app
     seenEnglish.add(key);
     combined.push(word);
   }
-  for (const word of localWords) {
+  for (const word of playerWords || []) {
     const key = word.english.trim().toLocaleLowerCase();
     if (seenIds.has(word.id) || seenEnglish.has(key)) continue;
     seenIds.add(word.id);
     seenEnglish.add(key);
-    combined.push(word);
+    combined.push({
+      id: word.id,
+      german: word.german,
+      english: word.english,
+      createdAt: inferWordCreatedAt(word),
+      right: 0,
+      wrong: 0
+    });
   }
   return combined.length >= 2 ? combined : defaultStarterWordObjects();
 }
 
-if (dataWritable && (appData.localVocabularyVersion === undefined || appData.localWords === undefined)) {
-  const migratedLocal = (appData.words || [])
-    .filter(word => !word.id.startsWith("starter-"))
-    .map(word => ({
-      id: word.id,
-      german: word.german,
-      english: word.english,
-      right: word.right || 0,
-      wrong: word.wrong || 0
-    }));
-  const baseWordsCache = appData.baseWordsCache || [];
-  const nextData = {
-    ...appData,
-    localWords: migratedLocal,
-    baseWordsCache,
-    localVocabularyVersion: 1
-  };
-  nextData.words = rebuildEffectiveWords(migratedLocal, nextData);
-  saveAppData(nextData);
-}
+appData.words = rebuildEffectiveWords(cloudPlayerWords, appData);
 
 function setFileBusy(busy) {
-  const unavailable = busy || !dataWritable;
+  const unavailable = busy || cloudPlayerBusy || !dataWritable;
   const noProfile = !profileForName(selectedName);
+  const syncUnavailable = !window.CloudPlayerSync;
   startButton.disabled = unavailable || noProfile;
   startUnderwaterButton.disabled = unavailable || noProfile;
   if (startXenonButton) startXenonButton.disabled = unavailable || noProfile;
-  profileCreate.disabled = profileSelect.disabled = unavailable;
-  wordEditor.disabled = unavailable;
+  profileCreate.disabled = profileSelect.disabled = unavailable || syncUnavailable;
+  wordEditor.disabled = unavailable || noProfile || syncUnavailable;
   if (baseWordEditor) {
     baseWordEditor.disabled = cloudBaseBusy;
   }
-}
-
-function saveLocalVocabulary(localWords) {
-  const oldLocal = appData.localWords || [];
-  const remainingLocal = new Set(localWords.map(word => word.id));
-  const removed = new Set(oldLocal.filter(word => !remainingLocal.has(word.id)).map(word => word.id));
-  const profiles = appData.profiles.map(profile => ({
-    ...profile,
-    stats: profile.stats.filter(item => !removed.has(item.id))
-  }));
-  const words = rebuildEffectiveWords(localWords, appData);
-  return saveAppData({ ...appData, localWords, words, profiles });
 }
 
 function validateWord(german, english, id = null) {
@@ -688,22 +681,35 @@ function wordCategory(word) {
 }
 
 function profileForName(name) {
-  const key = nameKey(name);
+  const key = nameKey(name || "");
+  if (!key) return undefined;
   return appData.profiles.find(profile => nameKey(profile.name) === key);
 }
 
 function wordsForPlayer(name, options = {}) {
+  const isSelected = name && selectedName && nameKey(name) === nameKey(selectedName);
   const profile = profileForName(name);
-  const stats = new Map(profile ? profile.stats.map(item => [item.id, item]) : []);
+  const stats = isSelected
+    ? cloudPlayerStatsMap
+    : new Map(profile && Array.isArray(profile.stats) ? profile.stats.map(item => [item.id, item]) : []);
   const filtered = wordsMatchingDateFilter(appData.words);
   const source = (!options.rawFilter && filtered.length < 2) ? appData.words : filtered;
   return source.map(word => {
     const item = stats.get(word.id);
-    return { ...word, right: item ? item.right : 0, wrong: item ? item.wrong : 0, category: item && item.category };
+    return {
+      ...word,
+      createdAt: inferWordCreatedAt(word),
+      right: item ? item.right : 0,
+      wrong: item ? item.wrong : 0,
+      category: item && item.category,
+      correctStreak: item ? item.correctStreak : 0,
+      firstSeenAt: item && item.firstSeenAt,
+      updatedAt: item && item.updatedAt,
+    };
   });
 }
 
-let selectedName = (profileForName(appData.name) || { name: "" }).name;
+let selectedName = appData.name ? appData.name.trim() : "";
 
 function setVocabDateFilterRange(fromDate, toDate, persist = true) {
   const dates = availableImportDates(appData.words);
@@ -827,7 +833,9 @@ function renderMenu() {
   profileSelect.replaceChildren();
   const placeholder = document.createElement("option");
   placeholder.value = "";
-  placeholder.textContent = "Profil auswählen";
+  placeholder.textContent = !cloudProfilesLoaded && window.CloudPlayerSync
+    ? "Online-Profile werden geladen …"
+    : "Profil auswählen";
   profileSelect.append(placeholder);
   for (const item of appData.profiles) {
     const option = document.createElement("option");
@@ -835,15 +843,26 @@ function renderMenu() {
     option.textContent = item.name;
     profileSelect.append(option);
   }
-  profileSelect.value = selectedName;
-  statsProfile.textContent = selectedName ? `Lernstand: ${selectedName}` : "Wähle ein Profil, um seinen Lernstand zu sehen.";
+  const activeProfile = profileForName(selectedName);
+  profileSelect.value = activeProfile ? activeProfile.name : "";
+  if (cloudProfileSyncError) {
+    statsProfile.textContent = cloudProfileSyncError;
+  } else if (!cloudProfilesLoaded && window.CloudPlayerSync) {
+    statsProfile.textContent = "Online-Profile, Vokabeln und Lernstände werden synchronisiert …";
+  } else if (activeProfile) {
+    statsProfile.textContent = cloudPlayerWordsLoaded
+      ? `Online synchronisiert · Lernstand: ${activeProfile.name} (${cloudPlayerWords.length} eigene Online-Vokabel${cloudPlayerWords.length === 1 ? "" : "n"})`
+      : `Lernstand & Vokabeln für ${activeProfile.name} werden online geladen …`;
+  } else {
+    statsProfile.textContent = "Wähle oder erstelle ein Spielerprofil, um Vokabeln, Eintragedaten und Lernstatistik online zu synchronisieren.";
+  }
   setFileBusy(false);
   renderHighscores();
   renderBaseVocabulary();
   renderVocabDateFilter();
   wordList.replaceChildren();
-  const words = wordsForPlayer(selectedName, { rawFilter: true });
-  const localIds = new Set((appData.localWords || []).map(item => item.id));
+  const words = wordsForPlayer(activeProfile ? activeProfile.name : "", { rawFilter: true });
+  const playerWordIds = new Set(cloudPlayerWords.map(item => item.id));
   const categories = [["nochNicht", "Neu"], ["soLala", "Geht so lala"], ["sicher", "Geht super"]];
   categories.forEach(([key, label]) => {
     const section = document.createElement("section");
@@ -859,14 +878,14 @@ function renderMenu() {
       section.append(empty);
     }
     group.forEach(word => {
-      const isLocal = localIds.has(word.id);
-      const row = document.createElement(isLocal ? "form" : "div");
+      const isPlayerWord = playerWordIds.has(word.id);
+      const row = document.createElement(isPlayerWord ? "form" : "div");
       row.className = "word-row";
       const fields = document.createElement("div");
       fields.className = "word-fields";
       let germanInputField = null;
       let englishInputField = null;
-      if (isLocal) {
+      if (isPlayerWord) {
         germanInputField = document.createElement("input");
         germanInputField.value = word.german;
         germanInputField.maxLength = 60;
@@ -893,45 +912,67 @@ function renderMenu() {
       stats.setAttribute("aria-label", `${label}: ${word.right} richtig, ${word.wrong} falsch`);
       row.append(fields, stats);
 
-      if (isLocal) {
+      const origin = document.createElement("span");
+      origin.className = "word-origin";
+      if (isPlayerWord) {
+        origin.textContent = `Online · ${formatGermanDate(wordDateKey(word))}`;
+        row.append(origin);
         const actions = document.createElement("div");
         actions.className = "word-actions";
         const save = document.createElement("button");
         save.type = "submit";
         save.textContent = "SPEICHERN";
+        save.disabled = cloudPlayerBusy;
         save.setAttribute("aria-label", `${word.german} speichern`);
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "✕";
+        remove.disabled = cloudPlayerBusy;
         remove.setAttribute("aria-label", `${word.german} entfernen`);
         actions.append(save, remove);
         row.append(actions);
         row.addEventListener("submit", async event => {
           event.preventDefault();
+          const playerSync = window.CloudPlayerSync;
+          if (!playerSync || !activeProfile || cloudPlayerBusy) return;
           const newGerman = germanInputField.value.trim();
           const newEnglish = englishInputField.value.trim();
           const error = validateWord(newGerman, newEnglish, word.id);
           if (error) { wordStatus.textContent = error; return; }
-          const nextLocal = (appData.localWords || []).map(item =>
-            item.id === word.id ? { ...item, german: newGerman, english: newEnglish } : item
-          );
-          if (await saveLocalVocabulary(nextLocal)) {
-            wordStatus.textContent = "Lokale Vokabel gespeichert.";
-            renderMenu();
+          cloudPlayerBusy = true;
+          setFileBusy(true);
+          try {
+            await playerSync.updatePlayerWord(activeProfile.name, word.id, newGerman, newEnglish);
+            wordStatus.textContent = "Vokabel online aktualisiert.";
+          } catch (err) {
+            wordStatus.textContent = err instanceof Error && !err.message.startsWith("{")
+              ? err.message
+              : "Online-Aktualisierung fehlgeschlagen.";
+          } finally {
+            cloudPlayerBusy = false;
+            setFileBusy(false);
           }
         });
         remove.addEventListener("click", async () => {
+          const playerSync = window.CloudPlayerSync;
+          if (!playerSync || !activeProfile || cloudPlayerBusy) return;
           if (appData.words.length <= 2) { wordStatus.textContent = "Mindestens zwei Vokabeln werden für die Antwortauswahl benötigt."; return; }
-          if (!window.confirm(`Lokale Vokabel „${word.german}“ wirklich entfernen?`)) return;
-          const nextLocal = (appData.localWords || []).filter(item => item.id !== word.id);
-          if (await saveLocalVocabulary(nextLocal)) {
-            wordStatus.textContent = "Lokale Vokabel entfernt.";
-            renderMenu();
+          if (!window.confirm(`Online-Vokabel „${word.german}“ wirklich entfernen?`)) return;
+          cloudPlayerBusy = true;
+          setFileBusy(true);
+          try {
+            await playerSync.deletePlayerWord(activeProfile.name, word.id);
+            wordStatus.textContent = "Vokabel online entfernt.";
+          } catch (err) {
+            wordStatus.textContent = err instanceof Error && !err.message.startsWith("{")
+              ? err.message
+              : "Online-Löschen fehlgeschlagen.";
+          } finally {
+            cloudPlayerBusy = false;
+            setFileBusy(false);
           }
         });
       } else {
-        const origin = document.createElement("span");
-        origin.className = "word-origin";
         const baseTag = cloudBaseLoaded && cloudBaseWords.length >= 2 ? "Basis" : "Standard";
         origin.textContent = `${baseTag} · ${formatGermanDate(wordDateKey(word))}`;
         row.append(origin);
@@ -944,15 +985,34 @@ function renderMenu() {
 
 wordForm.addEventListener("submit", async event => {
   event.preventDefault();
+  const playerSync = window.CloudPlayerSync;
+  const activeProfile = profileForName(selectedName);
+  if (!activeProfile) {
+    wordStatus.textContent = "Bitte wähle zuerst ein Spielerprofil aus.";
+    return;
+  }
+  if (!playerSync || cloudPlayerBusy) {
+    wordStatus.textContent = "Online-Synchronisation ist noch nicht bereit.";
+    return;
+  }
   const german = germanInput.value.trim();
   const english = englishInput.value.trim();
   const error = validateWord(german, english);
   if (error) { wordStatus.textContent = error; return; }
-  const word = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, german, english, createdAt: new Date().toISOString(), right: 0, wrong: 0 };
-  if (await saveLocalVocabulary([...(appData.localWords || []), word])) {
+  cloudPlayerBusy = true;
+  setFileBusy(true);
+  wordStatus.textContent = "Vokabel wird online gespeichert …";
+  try {
+    await playerSync.createPlayerWord(activeProfile.name, german, english);
     wordForm.reset();
-    wordStatus.textContent = "Eigene Vokabel lokal gespeichert.";
-    renderMenu();
+    wordStatus.textContent = "Vokabel online gespeichert und für alle Spiele synchronisiert.";
+  } catch (err) {
+    wordStatus.textContent = err instanceof Error && !err.message.startsWith("{")
+      ? err.message
+      : "Online-Speichern fehlgeschlagen.";
+  } finally {
+    cloudPlayerBusy = false;
+    setFileBusy(false);
   }
 });
 
@@ -1053,10 +1113,21 @@ function parseVocabularyCsv(text) {
 csvImportButton.addEventListener("click", () => csvFile.click());
 csvFile.addEventListener("change", async () => {
   const file = csvFile.files[0];
+  const playerSync = window.CloudPlayerSync;
+  const activeProfile = profileForName(selectedName);
   if (!file) return;
   csvFile.value = "";
+  if (!activeProfile) {
+    wordStatus.textContent = "Bitte wähle zuerst ein Spielerprofil aus.";
+    return;
+  }
+  if (!playerSync) {
+    wordStatus.textContent = "Online-Synchronisation ist noch nicht bereit.";
+    return;
+  }
+  cloudPlayerBusy = true;
   setFileBusy(true);
-  wordStatus.textContent = "CSV-Datei wird geprüft …";
+  wordStatus.textContent = "CSV-Datei wird geprüft und online hochgeladen …";
   try {
     const bytes = await file.arrayBuffer();
     let text;
@@ -1067,69 +1138,78 @@ csvFile.addEventListener("change", async () => {
       throw error;
     }
     const rows = parseVocabularyCsv(text);
-    const translations = new Set(appData.words.map(word => word.english.trim().toLocaleLowerCase()));
-    const ids = new Set(appData.words.map(word => word.id));
-    const imported = [];
-    let skipped = 0;
-    rows.forEach((row, index) => {
+    const existingEnglish = appData.words.map(word => word.english.trim().toLocaleLowerCase());
+    const entries = [];
+    let headerSkipped = 0;
+    rows.forEach((row) => {
       if (row.fields.length !== 2) throw new Error(`Zeile ${row.line}: Genau zwei Spalten sind erforderlich.`);
       const [german, english] = row.fields.map(field => field.trim());
       if (!german || !english) throw new Error(`Zeile ${row.line}: Beide Übersetzungen sind erforderlich.`);
       if (isVocabularyHeaderPair(german, english)) {
-        skipped++;
+        headerSkipped++;
         return;
       }
       if (german.length > 60 || english.length > 60 || german.includes("\n") || english.includes("\n")) {
         throw new Error(`Zeile ${row.line}: Übersetzungen müssen einzeilig und höchstens 60 Zeichen lang sein.`);
       }
-      const key = english.toLocaleLowerCase();
-      if (translations.has(key)) {
-        skipped++;
-        return;
-      }
-      translations.add(key);
-      let id = `csv-${Date.now()}-${index}`;
-      while (ids.has(id)) id += "-1";
-      ids.add(id);
-      imported.push({ id, german, english, createdAt: new Date().toISOString(), right: 0, wrong: 0 });
+      entries.push({ german, english });
     });
+    const result = await playerSync.importPlayerWords(activeProfile.name, entries, existingEnglish);
+    const totalSkipped = result.skipped + headerSkipped;
     const swapNote = rows.swappedColumns ? " (Spalten Englisch;Deutsch automatisch gedreht.)" : "";
-    const summary = `${imported.length} lokale Vokabel${imported.length === 1 ? "" : "n"} importiert; ${skipped} Duplikat${skipped === 1 ? "" : "e"} übersprungen.${swapNote}`;
-    if (!imported.length) {
-      wordStatus.textContent = summary;
-    } else if (await saveLocalVocabulary([...(appData.localWords || []), ...imported])) {
-      wordStatus.textContent = summary;
-      renderMenu();
-    } else {
-      wordStatus.textContent = "CSV-Import nicht gespeichert. Bitte die Speichermeldung prüfen.";
-    }
+    wordStatus.textContent = `${result.added} Vokabel${result.added === 1 ? "" : "n"} online importiert; ${totalSkipped} Duplikat${totalSkipped === 1 ? "" : "e"} übersprungen.${swapNote}`;
   } catch (error) {
-    wordStatus.textContent = `CSV-Import fehlgeschlagen: ${error instanceof Error ? error.message : String(error)} Keine Vokabeln wurden importiert.`;
+    wordStatus.textContent = `CSV-Import fehlgeschlagen: ${error instanceof Error && !error.message.startsWith("{") ? error.message : "Online-Import fehlgeschlagen."} Keine Vokabeln wurden importiert.`;
   } finally {
+    cloudPlayerBusy = false;
     setFileBusy(false);
   }
 });
 
 function recordAnswer(id, correct, run) {
-  const profile = profileForName(run.name);
-  if (!profile) {
-    showStorageError(new Error("Das Spielerprofil wurde nicht gefunden"));
-    return false;
-  }
-  const current = profile.stats.find(item => item.id === id) || { id, right: 0, wrong: 0 };
+  const playerName = run && run.name ? run.name.trim() : selectedName;
+  if (!playerName || !id) return false;
+  const previous = cloudPlayerStatsMap.get(id) || { id, right: 0, wrong: 0, category: "nochNicht", correctStreak: 0 };
   const stages = ["nochNicht", "soLala", "sicher"];
-  const streak = correct ? (current.correctStreak || 0) + 1 : 0;
+  const streak = correct ? (previous.correctStreak || 0) + 1 : 0;
   const change = correct ? (streak === 3 ? 1 : 0) : -1;
-  const nextStage = Math.max(0, Math.min(stages.length - 1, stages.indexOf(wordCategory(current)) + change));
-  const stats = [...profile.stats.filter(item => item.id !== id), {
-    ...current, right: current.right + (correct ? 1 : 0), wrong: current.wrong + (correct ? 0 : 1),
-    category: stages[nextStage], correctStreak: streak === 3 ? 0 : streak
-  }];
-  const profiles = appData.profiles.map(item => item === profile
-    ? { ...profile, stats }
-    : item);
-  const highscores = run.lifeQuarters === 0 ? highscoreEntries(run.name, run.score) : appData.highscores;
-  return saveAppData({ ...appData, profiles, highscores });
+  const nextStage = Math.max(0, Math.min(stages.length - 1, stages.indexOf(wordCategory(previous)) + change));
+  const nowIso = new Date().toISOString();
+  const nextStat = {
+    id,
+    right: (previous.right || 0) + (correct ? 1 : 0),
+    wrong: (previous.wrong || 0) + (correct ? 0 : 1),
+    category: stages[nextStage],
+    correctStreak: streak === 3 ? 0 : Math.min(2, streak),
+    firstSeenAt: previous.firstSeenAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  if (selectedName && nameKey(playerName) === nameKey(selectedName)) {
+    cloudPlayerStatsMap.set(id, nextStat);
+    cloudPlayerStats = [...cloudPlayerStatsMap.values()];
+    appData.profiles = appData.profiles.map(p =>
+      nameKey(p.name) === nameKey(playerName) ? { ...p, stats: cloudPlayerStats } : p
+    );
+  }
+
+  const playerSync = window.CloudPlayerSync;
+  if (playerSync) {
+    playerSync.recordWordAnswer(playerName, id, correct, {
+      right: previous.right || 0,
+      wrong: previous.wrong || 0,
+      category: wordCategory(previous),
+      correctStreak: previous.correctStreak || 0,
+    }).catch(() => {
+      // Logged in Firebase bridge; gameplay stays uninterrupted.
+    });
+  }
+
+  if (run && run.lifeQuarters === 0) {
+    const highscores = highscoreEntries(run.name, run.score);
+    saveAppData({ ...appData, highscores });
+  }
+  return true;
 }
 
 function submitCloudHighscore(game, name, score) {
@@ -1437,17 +1517,94 @@ function syncCachedBaseWords(words) {
   cloudBaseLoaded = true;
   cloudBaseError = "";
   const compact = words.map(w => ({ id: w.id, german: w.german, english: w.english, createdAt: inferWordCreatedAt(w) }));
-  const nextWords = rebuildEffectiveWords(appData.localWords || [], { ...appData, baseWordsCache: compact });
-  if (dataWritable) {
-    saveAppData({ ...appData, baseWordsCache: compact, words: nextWords });
-  } else {
-    appData = { ...appData, baseWordsCache: compact, words: nextWords };
+  const nextWords = rebuildEffectiveWords(cloudPlayerWords, { ...appData, baseWordsCache: compact });
+  appData = { ...appData, baseWordsCache: compact, words: nextWords };
+}
+
+function syncActiveProfileSubscription() {
+  const playerSync = window.CloudPlayerSync;
+  const active = profileForName(selectedName);
+  const targetName = active ? active.name : "";
+  if (nameKey(targetName) === nameKey(subscribedProfileName) && (unsubscribeActiveProfile || !targetName)) {
+    return;
+  }
+  if (unsubscribeActiveProfile) {
+    unsubscribeActiveProfile();
+    unsubscribeActiveProfile = null;
+  }
+  subscribedProfileName = targetName;
+  cloudPlayerWords = [];
+  cloudPlayerWordsLoaded = false;
+  cloudPlayerStats = [];
+  cloudPlayerStatsMap = new Map();
+  appData = { ...appData, words: rebuildEffectiveWords(cloudPlayerWords, appData) };
+
+  if (!targetName || !playerSync) {
+    renderMenu();
+    return;
+  }
+
+  unsubscribeActiveProfile = playerSync.subscribeProfileData(
+    targetName,
+    words => {
+      if (nameKey(subscribedProfileName) !== nameKey(targetName)) return;
+      cloudPlayerWords = words;
+      cloudPlayerWordsLoaded = true;
+      cloudProfileSyncError = "";
+      appData = { ...appData, words: rebuildEffectiveWords(cloudPlayerWords, appData) };
+      renderMenu();
+    },
+    stats => {
+      if (nameKey(subscribedProfileName) !== nameKey(targetName)) return;
+      cloudPlayerStats = stats;
+      cloudPlayerStatsMap = new Map(stats.map(item => [item.id, item]));
+      cloudProfileSyncError = "";
+      appData.profiles = appData.profiles.map(p =>
+        nameKey(p.name) === nameKey(targetName) ? { ...p, stats } : p
+      );
+      renderMenu();
+    },
+    message => {
+      if (nameKey(subscribedProfileName) !== nameKey(targetName)) return;
+      cloudProfileSyncError = message;
+      renderMenu();
+    }
+  );
+}
+
+async function runLegacyLocalMigrationIfNeeded() {
+  const playerSync = window.CloudPlayerSync;
+  if (!playerSync || !legacyLocalSnapshot || hasCompletedCloudMigration || legacyMigrationRunning) {
+    return;
+  }
+  legacyMigrationRunning = true;
+  try {
+    const profilesToMigrate = legacyLocalSnapshot.profiles.length > 0
+      ? legacyLocalSnapshot.profiles
+      : [{ name: (appData.name || "").trim() || "Spieler", stats: [] }];
+    const result = await playerSync.migrateLegacyLocalData(profilesToMigrate, legacyLocalSnapshot.localWords);
+    hasCompletedCloudMigration = true;
+    legacyLocalSnapshot = null;
+    try {
+      localStorage.setItem(CLOUD_MIGRATED_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    saveAppData({ ...appData, localWords: [] });
+    if (result.profiles > 0 || result.words > 0 || result.stats > 0) {
+      profileStatus.textContent = `Bisherige lokale Daten wurden automatisch online übertragen (${result.profiles} Profil${result.profiles === 1 ? "" : "e"}, ${result.words} Vokabel${result.words === 1 ? "" : "n"}, ${result.stats} Lernstände).`;
+    }
+  } catch {
+    // Keep legacyLocalSnapshot intact so migration retries on next session.
+  } finally {
+    legacyMigrationRunning = false;
   }
 }
 
 function attachCloudBridge() {
   const bridge = window.CloudHighscores;
   const vocabBridge = window.CloudVocabulary;
+  const playerSync = window.CloudPlayerSync;
   if (!bridge || cloudBridgeAttached) return;
   cloudBridgeAttached = true;
   cloudUser = bridge.getUser();
@@ -1458,6 +1615,7 @@ function attachCloudBridge() {
     cloudErrorMessage = "";
     if (user) {
       syncProfileBestToCloud();
+      void runLegacyLocalMigrationIfNeeded();
     }
     renderHighscores();
     renderBaseVocabulary();
@@ -1495,8 +1653,39 @@ function attachCloudBridge() {
     );
   }
 
+  if (playerSync) {
+    playerSync.subscribeProfiles(
+      profiles => {
+        cloudProfiles = profiles;
+        cloudProfilesLoaded = true;
+        cloudProfileSyncError = "";
+        appData.profiles = profiles.map(p => ({
+          id: p.id,
+          name: p.name,
+          createdAt: p.createdAt,
+          stats: nameKey(p.name) === nameKey(selectedName) ? cloudPlayerStats : [],
+        }));
+        const matched = profileForName(selectedName) || profileForName(appData.name);
+        if (matched) {
+          selectedName = matched.name;
+        } else if (!legacyLocalSnapshot) {
+          selectedName = "";
+        }
+        syncActiveProfileSubscription();
+        renderMenu();
+        void runLegacyLocalMigrationIfNeeded();
+      },
+      message => {
+        cloudProfilesLoaded = true;
+        cloudProfileSyncError = message;
+        renderMenu();
+      }
+    );
+  }
+
   renderHighscores();
   renderBaseVocabulary();
+  renderMenu();
 }
 
 if (highscoreScopeGlobal) {
@@ -1760,32 +1949,54 @@ function topXenonHighscore() {
   return localBest;
 }
 
-profileForm.addEventListener("submit", event => {
+profileForm.addEventListener("submit", async event => {
   event.preventDefault();
   const name = nameInput.value.trim();
-  if (!dataWritable) return;
+  const playerSync = window.CloudPlayerSync;
+  if (!dataWritable || cloudPlayerBusy) return;
   if (!name) { profileStatus.textContent = "Bitte gib einen Namen ein."; return; }
+  if (!playerSync) {
+    profileStatus.textContent = "Online-Synchronisation wird noch initialisiert – bitte kurz warten.";
+    return;
+  }
   if (profileForName(name)) {
     profileStatus.textContent = "Ein Profil mit diesem Namen gibt es bereits.";
     return;
   }
-  const profiles = [...appData.profiles, { name, stats: [] }];
-  if (!saveAppData({ ...appData, name, profiles })) return;
-  selectedName = name;
-  nameInput.value = "";
-  profileStatus.textContent = `Profil „${name}“ wurde angelegt und ausgewählt.`;
-  renderMenu();
+  cloudPlayerBusy = true;
+  setFileBusy(true);
+  profileStatus.textContent = `Profil „${name}“ wird online angelegt …`;
+  try {
+    const created = await playerSync.ensureProfile(name);
+    if (!profileForName(created.name)) {
+      appData.profiles = [...appData.profiles, { id: created.id, name: created.name, createdAt: created.createdAt, stats: [] }]
+        .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    }
+    selectedName = created.name;
+    saveAppData({ ...appData, name: created.name });
+    nameInput.value = "";
+    profileStatus.textContent = `Profil „${created.name}“ wurde online angelegt und ausgewählt.`;
+    syncActiveProfileSubscription();
+    renderMenu();
+  } catch (err) {
+    profileStatus.textContent = err instanceof Error && !err.message.startsWith("{")
+      ? err.message
+      : "Profil konnte online nicht angelegt werden.";
+  } finally {
+    cloudPlayerBusy = false;
+    setFileBusy(false);
+  }
 });
 
 profileSelect.addEventListener("change", () => {
   const profile = profileForName(profileSelect.value);
   const name = profile ? profile.name : "";
-  if (!saveAppData({ ...appData, name })) {
-    profileSelect.value = selectedName;
-    return;
-  }
+  saveAppData({ ...appData, name });
   selectedName = name;
-  profileStatus.textContent = name ? `Profil „${name}“ ist ausgewählt.` : "Bitte ein Profil auswählen.";
+  profileStatus.textContent = name
+    ? `Profil „${name}“ ist ausgewählt (Online-Synchronisation aktiv).`
+    : "Bitte ein Profil auswählen.";
+  syncActiveProfileSubscription();
   renderMenu();
 });
 

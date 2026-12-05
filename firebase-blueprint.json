@@ -99,6 +99,181 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "An online synchronized Wortwelten player profile (nickname only, zero PII) shared across all three games and devices.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "Player display nickname",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "normalizedName": {
+          "type": "string",
+          "description": "Lowercase trimmed player nickname for canonical slot identity",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the creator session",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isShared": {
+          "type": "boolean",
+          "description": "Marks the profile as accessible for multi-device family/classroom sync"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated"
+        }
+      },
+      "required": [
+        "displayName",
+        "normalizedName",
+        "ownerUid",
+        "isShared",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerVocabularyWord": {
+      "title": "PlayerVocabularyWord",
+      "description": "An online synchronized custom vocabulary word belonging to a player profile, including its server entry date (createdAt), shared across all three games.",
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "description": "Parent player profile slot ID",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^p[a-z0-9]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the creator session",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "german": {
+          "type": "string",
+          "description": "German word or phrase",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "english": {
+          "type": "string",
+          "description": "English translation",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Marks the custom word as active for online synchronization"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp recording the vocabulary entry date (Eintragedatum)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the word was last edited"
+        }
+      },
+      "required": [
+        "profileId",
+        "ownerUid",
+        "german",
+        "english",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerWordStat": {
+      "title": "PlayerWordStat",
+      "description": "Online synchronized learning statistics for a specific vocabulary word and player profile, shared across Dungeon, Underwater, and Xenon-Sektor.",
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "description": "Parent player profile slot ID",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^p[a-z0-9]+$"
+        },
+        "wordId": {
+          "type": "string",
+          "description": "ID of the base or custom vocabulary word",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the creator session",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "right": {
+          "type": "integer",
+          "description": "Total number of correct answers across all games"
+        },
+        "wrong": {
+          "type": "integer",
+          "description": "Total number of wrong answers across all games"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["nochNicht", "soLala", "sicher"],
+          "description": "Current spaced-repetition mastery level"
+        },
+        "correctStreak": {
+          "type": "integer",
+          "description": "Current consecutive correct answers toward the next mastery level (0..2)"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Marks the learning stat document as active"
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when this word was first practiced"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest practice update"
+        }
+      },
+      "required": [
+        "profileId",
+        "wordId",
+        "ownerUid",
+        "right",
+        "wrong",
+        "category",
+        "correctStreak",
+        "isActive",
+        "firstSeenAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -113,6 +288,24 @@
         "$ref": "#/entities/BaseVocabularyWord"
       },
       "description": "Centrally managed base vocabulary words readable by all clients and writable only by the verified admin."
+    },
+    "/playerProfiles/{profileId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProfile"
+      },
+      "description": "Online synchronized player profiles keyed deterministically by profileSlotSlug(name) (p{hash}), containing no PII."
+    },
+    "/playerProfiles/{profileId}/words/{wordId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerVocabularyWord"
+      },
+      "description": "Online synchronized custom vocabulary words per player profile with immutable server entry date (createdAt), shared across all three games."
+    },
+    "/playerProfiles/{profileId}/stats/{wordId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerWordStat"
+      },
+      "description": "Online synchronized per-word learning statistics per player profile, updated across Dungeon, Underwater, and Xenon-Sektor."
     }
   }
 }

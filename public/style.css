@@ -1087,6 +1087,21 @@ canvas.boss-aim{cursor:crosshair;touch-action:none}
   color:#6ed9a8;
   background:linear-gradient(180deg,#183028 0%,#11221d 100%);
 }
+.xn-shop-card.is-locked{
+  border-color:#344052;
+  background:linear-gradient(180deg,#151c27 0%,#0d121b 100%);
+  opacity:.84;
+}
+.xn-shop-card.is-locked .xn-shop-glyph{
+  color:#8da0b8;
+  border-color:#3e4f66;
+}
+.xn-shop-card.is-locked .xn-shop-buy-btn:disabled{
+  border-color:#5b4a33;
+  color:#c9a26d;
+  background:linear-gradient(180deg,#231f1a 0%,#171411 100%);
+  font-size:10.5px;
+}
 .xn-shop-footer{display:flex;justify-content:flex-end;padding-top:4px;border-top:1px solid rgba(124,155,192,.18)}
 .xn-shop-footer .xn-btn{
   background:linear-gradient(180deg,#f5ae58 0%,#cc7024 100%);

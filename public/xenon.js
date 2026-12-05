@@ -1332,7 +1332,8 @@ window.XenonGame = (() => {
           phase: i * 0.7 + Math.random() * 2,
           fireCd: 1.0 + Math.random() * 1.4,
           points: 50,
-          credits: 15,
+          credits: 4,
+          creditChance: 0.45,
           hitFlash: 0,
         });
       }
@@ -1353,7 +1354,8 @@ window.XenonGame = (() => {
           phase: Math.random() * 6,
           fireCd: 0.9 + i * 0.4,
           points: 110,
-          credits: 30,
+          credits: 9,
+          creditChance: 0.65,
           hitFlash: 0,
         });
       }
@@ -1372,7 +1374,8 @@ window.XenonGame = (() => {
         phase: Math.random() * 6,
         fireCd: 1.25,
         points: 150,
-        credits: 40,
+        credits: 13,
+        creditChance: 0.75,
         hitFlash: 0,
       });
     } else {
@@ -1391,7 +1394,8 @@ window.XenonGame = (() => {
         phase: 0,
         fireCd: 1.15,
         points: 130,
-        credits: 35,
+        credits: 11,
+        creditChance: 0.7,
         hitFlash: 0,
       });
     }
@@ -1405,16 +1409,19 @@ window.XenonGame = (() => {
     if (!fromBomb) sfx("kill");
     spawnExplosion(e.x, e.y, ["#ffaa47", "#ff5c3d", "#fff1b8", "#7aa6c2"], 16, 190, false);
     addPopup(e.x, e.y - 10, `+${e.points}`, "#ffd97d", 0.9);
-    // Drop Xenon 2 credit chip
-    pickups.push({
-      x: e.x,
-      y: e.y,
-      vy: 72,
-      kind: "credit",
-      value: e.credits,
-      r: 13,
-      t: 0,
-    });
+    // Drop Xenon 2 credit chip (balanced drop rate so upgrades require multiple sectors)
+    const dropChance = typeof e.creditChance === "number" ? e.creditChance : 0.55;
+    if (e.credits > 0 && Math.random() < dropChance) {
+      pickups.push({
+        x: e.x,
+        y: e.y,
+        vy: 72,
+        kind: "credit",
+        value: e.credits,
+        r: 13,
+        t: 0,
+      });
+    }
   }
 
   /* ---------- Vocabulary Space Capsules ---------- */
@@ -1488,7 +1495,7 @@ window.XenonGame = (() => {
       sfx("rightCapsule");
 
       const pts = 150 + level * 25;
-      const bonusCreds = 65 + level * 15;
+      const bonusCreds = 25 + level * 5;
       score += pts;
       credits += bonusCreds;
 
@@ -1727,7 +1734,7 @@ window.XenonGame = (() => {
       }
       if (boss.dyingTimer <= 0) {
         const bountyPts = 500 + level * 150;
-        const bountyCreds = 220 + level * 60;
+        const bountyCreds = 75 + level * 25;
         score += bountyPts;
         credits += bountyCreds;
         boss = null;
@@ -1789,6 +1796,21 @@ window.XenonGame = (() => {
 
   /* ---------- Xenon 2 After-Level Upgrade Shop ---------- */
   function getShopItems() {
+    const cannonCosts = [0, 210, 420, 680, 0];
+    const cannonReqs = [1, 2, 4, 6, 99];
+    const sideCosts = [300, 500, 740, 0];
+    const sideReqs = [3, 5, 7, 99];
+    const missileCosts = [340, 560, 820, 0];
+    const missileReqs = [3, 5, 7, 99];
+    const rearCosts = [180, 390, 0];
+    const rearReqs = [2, 4, 99];
+    const fireCosts = [160, 350, 580, 0];
+    const fireReqs = [2, 4, 6, 99];
+    const shieldCosts = [220, 420, 660, 0];
+    const shieldReqs = [2, 4, 6, 99];
+    const thrusterCosts = [140, 270, 440, 0];
+    const thrusterReqs = [2, 3, 5, 99];
+
     return [
       {
         id: "cannon",
@@ -1796,7 +1818,8 @@ window.XenonGame = (() => {
         desc: ["", "Doppel-Plasma-Kanone", "3-Fach Streu-Laser", "4-Fach Schwer-Plasma", "MAXIMAL"][upgrades.cannon],
         level: upgrades.cannon,
         max: 4,
-        cost: 140 + (upgrades.cannon - 1) * 130,
+        cost: cannonCosts[upgrades.cannon] || 0,
+        reqSector: cannonReqs[upgrades.cannon] || 99,
         apply: () => { upgrades.cannon++; },
       },
       {
@@ -1805,7 +1828,8 @@ window.XenonGame = (() => {
         desc: upgrades.sideGuns === 0 ? "Flügel-Blaster nach links & rechts" : upgrades.sideGuns < 3 ? "Stärkere Doppel-Flügelkanonen" : "MAXIMAL",
         level: upgrades.sideGuns,
         max: 3,
-        cost: 130 + upgrades.sideGuns * 120,
+        cost: sideCosts[upgrades.sideGuns] || 0,
+        reqSector: sideReqs[upgrades.sideGuns] || 99,
         apply: () => { upgrades.sideGuns++; },
       },
       {
@@ -1814,7 +1838,8 @@ window.XenonGame = (() => {
         desc: upgrades.missiles === 0 ? "Automatische Suchraketen" : upgrades.missiles < 3 ? "Schnellere Doppel-Suchraketen" : "MAXIMAL",
         level: upgrades.missiles,
         max: 3,
-        cost: 160 + upgrades.missiles * 135,
+        cost: missileCosts[upgrades.missiles] || 0,
+        reqSector: missileReqs[upgrades.missiles] || 99,
         apply: () => { upgrades.missiles++; },
       },
       {
@@ -1823,7 +1848,8 @@ window.XenonGame = (() => {
         desc: upgrades.rearGun === 0 ? "Laser-Deckung nach hinten" : upgrades.rearGun < 2 ? "Dreifach-Heck-Salve" : "MAXIMAL",
         level: upgrades.rearGun,
         max: 2,
-        cost: 110 + upgrades.rearGun * 110,
+        cost: rearCosts[upgrades.rearGun] || 0,
+        reqSector: rearReqs[upgrades.rearGun] || 99,
         apply: () => { upgrades.rearGun++; },
       },
       {
@@ -1832,7 +1858,8 @@ window.XenonGame = (() => {
         desc: upgrades.fireRate < 3 ? "Höhere Schussfrequenz & Tempo" : "MAXIMAL",
         level: upgrades.fireRate,
         max: 3,
-        cost: 120 + upgrades.fireRate * 115,
+        cost: fireCosts[upgrades.fireRate] || 0,
+        reqSector: fireReqs[upgrades.fireRate] || 99,
         apply: () => { upgrades.fireRate++; },
       },
       {
@@ -1841,7 +1868,8 @@ window.XenonGame = (() => {
         desc: upgrades.shieldMax < 3 ? "Regenerierender Schutzschild (+1 Treffer)" : "MAXIMAL",
         level: upgrades.shieldMax,
         max: 3,
-        cost: 150 + upgrades.shieldMax * 125,
+        cost: shieldCosts[upgrades.shieldMax] || 0,
+        reqSector: shieldReqs[upgrades.shieldMax] || 99,
         apply: () => {
           upgrades.shieldMax++;
           ship.shieldHp = upgrades.shieldMax;
@@ -1853,7 +1881,8 @@ window.XenonGame = (() => {
         desc: upgrades.thrusters < 3 ? "Schnelleres & wendigeres Ausweichen" : "MAXIMAL",
         level: upgrades.thrusters,
         max: 3,
-        cost: 95 + upgrades.thrusters * 90,
+        cost: thrusterCosts[upgrades.thrusters] || 0,
+        reqSector: thrusterReqs[upgrades.thrusters] || 99,
         apply: () => { upgrades.thrusters++; },
       },
       {
@@ -1862,7 +1891,8 @@ window.XenonGame = (() => {
         desc: lives < MAX_LIVES ? "+1 Leben sofort reparieren" : "Maximale Leben erreicht",
         level: lives,
         max: MAX_LIVES,
-        cost: 180,
+        cost: 200 + (level - 1) * 30,
+        reqSector: 1,
         consumable: true,
         apply: () => { lives = Math.min(MAX_LIVES, lives + 1); },
       },
@@ -1872,7 +1902,8 @@ window.XenonGame = (() => {
         desc: bombs < 5 ? "+1 Smart-Bomb (Taste B / Shift)" : "Bombenlager voll (5/5)",
         level: bombs,
         max: 5,
-        cost: 110,
+        cost: 120 + (level - 1) * 15,
+        reqSector: 1,
         consumable: true,
         apply: () => { bombs = Math.min(5, bombs + 1); },
       },
@@ -1881,11 +1912,12 @@ window.XenonGame = (() => {
 
   function renderShop() {
     if (!shopGridEl) return;
+    const nextSector = level + 1;
     shopTitleEl.textContent = `Crispins Raumschiff-Shop · Sektor ${level} geschafft!`;
     shopQuoteEl.textContent = SHOP_QUOTES[(level - 1) % SHOP_QUOTES.length];
     shopCreditsEl.textContent = `${credits} ¤`;
-    shopLivesEl.textContent = `♥ ${lives}/${MAX_LIVES} · ✹ ${bombs}`;
-    shopContinueBtn.textContent = `Weiter zu Sektor ${level + 1} →`;
+    shopLivesEl.textContent = `♥ ${lives}/${MAX_LIVES} · ✹ ${bombs} · Freigabe Sektor ${nextSector}`;
+    shopContinueBtn.textContent = `Weiter zu Sektor ${nextSector} →`;
 
     const SHOP_ICONS = {
       cannon: "⚡",
@@ -1902,10 +1934,11 @@ window.XenonGame = (() => {
     shopGridEl.replaceChildren();
     for (const item of getShopItems()) {
       const maxed = item.level >= item.max;
-      const canAfford = !maxed && credits >= item.cost;
+      const locked = !maxed && nextSector < item.reqSector;
+      const canAfford = !maxed && !locked && credits >= item.cost;
 
       const card = document.createElement("div");
-      card.className = "xn-shop-card" + (maxed ? " is-maxed" : canAfford ? " is-affordable" : "");
+      card.className = "xn-shop-card" + (maxed ? " is-maxed" : locked ? " is-locked" : canAfford ? " is-affordable" : "");
 
       const head = document.createElement("div");
       head.className = "xn-shop-card-head";
@@ -1936,15 +1969,21 @@ window.XenonGame = (() => {
 
       const desc = document.createElement("p");
       desc.className = "xn-shop-desc";
-      desc.textContent = item.desc;
+      desc.textContent = locked
+        ? `${item.desc} (Freigabe ab Sektor ${item.reqSector})`
+        : item.desc;
 
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "xn-shop-buy-btn";
       btn.disabled = !canAfford;
-      btn.textContent = maxed ? "✓ MAXIMAL" : `EINBAUEN · ${item.cost} ¤`;
+      btn.textContent = maxed
+        ? "✓ MAXIMAL"
+        : locked
+          ? `🔒 AB SEKTOR ${item.reqSector} · ${item.cost} ¤`
+          : `EINBAUEN · ${item.cost} ¤`;
       btn.addEventListener("click", () => {
-        if (state !== "shop" || credits < item.cost || item.level >= item.max) return;
+        if (state !== "shop" || locked || credits < item.cost || item.level >= item.max) return;
         credits -= item.cost;
         item.apply();
         sfx("buy");
