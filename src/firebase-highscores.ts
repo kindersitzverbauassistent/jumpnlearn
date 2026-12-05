@@ -28,7 +28,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-export type GameMode = 'dungeon' | 'underwater';
+export type GameMode = 'dungeon' | 'underwater' | 'xenon';
 
 export interface CloudHighscoreEntry {
   id: string;
@@ -183,13 +183,15 @@ function starterIndexFromId(id: string): number {
   return match ? Number.parseInt(match[1], 10) : Number.POSITIVE_INFINITY;
 }
 
-let cachedHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[] } = {
+let cachedHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[]; xenon: CloudHighscoreEntry[] } = {
   dungeon: [],
   underwater: [],
+  xenon: [],
 };
-let rawCloudHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[] } = {
+let rawCloudHighscores: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[]; xenon: CloudHighscoreEntry[] } = {
   dungeon: [],
   underwater: [],
+  xenon: [],
 };
 
 function canonicalHighscoreId(game: GameMode, playerName: string): string {
@@ -261,12 +263,12 @@ function waitForAuthReady(): Promise<User | null> {
 export interface CloudHighscoresApi {
   getUser: () => CloudAuthUser | null;
   isAnonymousAuthDisabled: () => boolean;
-  getCachedHighscores: () => { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[] };
+  getCachedHighscores: () => { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[]; xenon: CloudHighscoreEntry[] };
   signIn: () => Promise<CloudAuthUser | null>;
   signOutUser: () => Promise<void>;
   onAuthChange: (callback: (user: CloudAuthUser | null) => void) => () => void;
   subscribeHighscores: (
-    onData: (data: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[] }) => void,
+    onData: (data: { dungeon: CloudHighscoreEntry[]; underwater: CloudHighscoreEntry[]; xenon: CloudHighscoreEntry[] }) => void,
     onError?: (message: string) => void,
   ) => () => void;
   submitHighscore: (game: GameMode, rawPlayerName: string, rawScore: number) => Promise<boolean>;
@@ -358,10 +360,18 @@ const cloudHighscoresApi: CloudHighscoresApi = {
         (snapshot) => {
           const dungeon: CloudHighscoreEntry[] = [];
           const underwater: CloudHighscoreEntry[] = [];
+          const xenon: CloudHighscoreEntry[] = [];
 
           snapshot.forEach((docSnap) => {
             const data = docSnap.data();
-            const game = data.game === 'underwater' ? 'underwater' : data.game === 'dungeon' ? 'dungeon' : null;
+            const game: GameMode | null =
+              data.game === 'underwater'
+                ? 'underwater'
+                : data.game === 'dungeon'
+                  ? 'dungeon'
+                  : data.game === 'xenon'
+                    ? 'xenon'
+                    : null;
             if (!game || typeof data.playerName !== 'string' || typeof data.score !== 'number') return;
 
             const entry: CloudHighscoreEntry = {
@@ -374,13 +384,15 @@ const cloudHighscoresApi: CloudHighscoresApi = {
             };
 
             if (game === 'dungeon') dungeon.push(entry);
-            else underwater.push(entry);
+            else if (game === 'underwater') underwater.push(entry);
+            else xenon.push(entry);
           });
 
-          rawCloudHighscores = { dungeon, underwater };
+          rawCloudHighscores = { dungeon, underwater, xenon };
           cachedHighscores = {
             dungeon: deduplicateHighscores(dungeon).slice(0, 20),
             underwater: deduplicateHighscores(underwater).slice(0, 20),
+            xenon: deduplicateHighscores(xenon).slice(0, 20),
           };
           onData(cachedHighscores);
         },
@@ -482,7 +494,7 @@ const cloudHighscoresApi: CloudHighscoresApi = {
 
   getDuplicateHighscoreCount() {
     let legacyOrDupes = 0;
-    for (const game of ['dungeon', 'underwater'] as const) {
+    for (const game of ['dungeon', 'underwater', 'xenon'] as const) {
       for (const entry of rawCloudHighscores[game]) {
         const expectedId = canonicalHighscoreId(game, entry.name);
         if (entry.id !== expectedId) {
@@ -498,7 +510,7 @@ const cloudHighscoresApi: CloudHighscoresApi = {
     const deleteIds: string[] = [];
     const toUpsert: Array<{ id: string; game: GameMode; name: string; score: number; existsCanonical: boolean; existingCanonicalScore: number }> = [];
 
-    for (const game of ['dungeon', 'underwater'] as const) {
+    for (const game of ['dungeon', 'underwater', 'xenon'] as const) {
       const rawList = rawCloudHighscores[game];
       const byId = new Map(rawList.map((e) => [e.id, e]));
       const bestByName = deduplicateHighscores(rawList);

@@ -130,9 +130,11 @@ const startScreen = document.getElementById("start-screen");
 const gameShell = document.getElementById("game-shell");
 const belowGame = document.getElementById("below-game");
 const underwaterShell = document.getElementById("underwater-shell");
+const xenonShell = document.getElementById("xenon-shell");
 const startForm = document.getElementById("start-form");
 const startButton = document.getElementById("start-button");
 const startUnderwaterButton = document.getElementById("start-underwater-button");
+const startXenonButton = document.getElementById("start-xenon-button");
 const profileForm = document.getElementById("profile-form");
 const profileCreate = document.getElementById("profile-create");
 const profileSelect = document.getElementById("player-select");
@@ -177,6 +179,8 @@ const highscoreList = document.getElementById("highscore-list");
 const highscoreEmpty = document.getElementById("highscore-empty");
 const underwaterHighscoreList = document.getElementById("underwater-highscore-list");
 const underwaterHighscoreEmpty = document.getElementById("underwater-highscore-empty");
+const xenonHighscoreList = document.getElementById("xenon-highscore-list");
+const xenonHighscoreEmpty = document.getElementById("xenon-highscore-empty");
 const highscoreScopeGlobal = document.getElementById("highscore-scope-global");
 const highscoreScopeLocal = document.getElementById("highscore-scope-local");
 const highscoreSubtitle = document.getElementById("highscore-subtitle");
@@ -187,7 +191,7 @@ let dataWritable = true;
 let highscoreScope = "global";
 let vocabScope = "learning";
 let cloudUser = null;
-let cloudHighscores = { dungeon: [], underwater: [] };
+let cloudHighscores = { dungeon: [], underwater: [], xenon: [] };
 let cloudLoaded = false;
 let cloudErrorMessage = "";
 let cloudAuthBusy = false;
@@ -196,7 +200,7 @@ let cloudBaseLoaded = false;
 let cloudBaseError = "";
 let cloudBaseBusy = false;
 let cloudBridgeAttached = false;
-const lastSubmittedCloud = { dungeon: "", underwater: "" };
+const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "" };
 let appData = {
   name: "",
   words: defaultWords.map(([german, english], i) => ({ id: `starter-${i}`, german, english, right: 0, wrong: 0 })),
@@ -204,6 +208,7 @@ let appData = {
   baseWordsCache: [],
   highscores: [],
   underwaterHighscores: [],
+  xenonHighscores: [],
   profiles: [],
   learningStatsVersion: 1,
   starterVocabularyVersion: 1,
@@ -236,6 +241,7 @@ function showStorageError(error) {
   dataWritable = false;
   startButton.disabled = true;
   startUnderwaterButton.disabled = true;
+  if (startXenonButton) startXenonButton.disabled = true;
   profileCreate.disabled = true;
   profileSelect.disabled = true;
   wordEditor.disabled = true;
@@ -267,6 +273,7 @@ function validAppData(data) {
     (data.localVocabularyVersion === undefined || data.localVocabularyVersion === 1) &&
     validHighscoreList(data.highscores) &&
     (data.underwaterHighscores === undefined || validHighscoreList(data.underwaterHighscores)) &&
+    (data.xenonHighscores === undefined || validHighscoreList(data.xenonHighscores)) &&
     (data.learningStatsVersion === undefined || data.learningStatsVersion === 1) &&
     (data.starterVocabularyVersion === undefined || data.starterVocabularyVersion === 1) &&
     (data.linkedVocabulary == null || typeof data.linkedVocabulary === "boolean") &&
@@ -634,6 +641,7 @@ function setFileBusy(busy) {
   const noProfile = !profileForName(selectedName);
   startButton.disabled = unavailable || noProfile;
   startUnderwaterButton.disabled = unavailable || noProfile;
+  if (startXenonButton) startXenonButton.disabled = unavailable || noProfile;
   profileCreate.disabled = profileSelect.disabled = unavailable;
   wordEditor.disabled = unavailable;
   if (baseWordEditor) {
@@ -1151,11 +1159,18 @@ function syncProfileBestToCloud() {
   const underwaterEntry = targetName
     ? underwaterList.find(entry => nameKey(entry.name) === nameKey(targetName))
     : [...underwaterList].sort((a, b) => b.score - a.score)[0];
+  const xenonList = appData.xenonHighscores || [];
+  const xenonEntry = targetName
+    ? xenonList.find(entry => nameKey(entry.name) === nameKey(targetName))
+    : [...xenonList].sort((a, b) => b.score - a.score)[0];
   if (dungeonEntry && dungeonEntry.score > 0) {
     submitCloudHighscore("dungeon", dungeonEntry.name, dungeonEntry.score);
   }
   if (underwaterEntry && underwaterEntry.score > 0) {
     submitCloudHighscore("underwater", underwaterEntry.name, underwaterEntry.score);
+  }
+  if (xenonEntry && xenonEntry.score > 0) {
+    submitCloudHighscore("xenon", xenonEntry.name, xenonEntry.score);
   }
 }
 
@@ -1231,8 +1246,12 @@ function renderHighscores() {
 
   const dungeonEntries = isGlobal ? cloudHighscores.dungeon : appData.highscores;
   const underwaterEntries = isGlobal ? cloudHighscores.underwater : appData.underwaterHighscores;
+  const xenonEntries = isGlobal ? cloudHighscores.xenon : appData.xenonHighscores;
   renderHighscoreRows(highscoreList, highscoreEmpty, dungeonEntries, "Noch keine Einträge. Starte deinen ersten Lauf!");
   renderHighscoreRows(underwaterHighscoreList, underwaterHighscoreEmpty, underwaterEntries, "Noch keine Einträge. Starte deine erste Tauchfahrt!");
+  if (xenonHighscoreList && xenonHighscoreEmpty) {
+    renderHighscoreRows(xenonHighscoreList, xenonHighscoreEmpty, xenonEntries, "Noch keine Einträge. Starte deinen ersten Raumflug!");
+  }
 }
 
 function missingStarterWordsForCloud() {
@@ -1720,6 +1739,27 @@ function topUnderwaterHighscore() {
   return localBest;
 }
 
+function saveXenonHighscore(name, score) {
+  submitCloudHighscore("xenon", name, score);
+  if (!dataWritable || !name) return false;
+  const list = appData.xenonHighscores || [];
+  const existing = list.find(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (existing && existing.score >= score) return true;
+  const xenonHighscores = list.filter(entry => entry !== existing);
+  xenonHighscores.push({ name, score, date: new Date().toISOString() });
+  return saveAppData({ ...appData, xenonHighscores });
+}
+
+function topXenonHighscore() {
+  const list = appData.xenonHighscores || [];
+  const localBest = list.reduce((best, entry) => Math.max(best, entry.score), 0);
+  if (cloudUser) {
+    const ownCloud = (cloudHighscores.xenon || []).find(entry => entry.ownerUid === cloudUser.uid);
+    if (ownCloud) return Math.max(localBest, ownCloud.score);
+  }
+  return localBest;
+}
+
 profileForm.addEventListener("submit", event => {
   event.preventDefault();
   const name = nameInput.value.trim();
@@ -1794,10 +1834,11 @@ const WortweltenFullscreen = (() => {
     });
   }
 
-  function lockLandscapeIfMobile() {
-    if (!isMobileDevice()) return;
+  function lockOrientationIfMobile(mode = "landscape") {
+    if (!isMobileDevice() || !mode) return;
+    const target = mode === "portrait" ? "portrait" : "landscape";
     if (screen.orientation && typeof screen.orientation.lock === "function") {
-      screen.orientation.lock("landscape").catch(() => {});
+      screen.orientation.lock(target).catch(() => {});
     }
   }
 
@@ -1811,7 +1852,8 @@ const WortweltenFullscreen = (() => {
     }
   }
 
-  function enter(lockLandscape = false) {
+  function enter(lockMode = false) {
+    const orientationMode = lockMode === true ? "landscape" : (typeof lockMode === "string" ? lockMode : false);
     const el = document.documentElement;
     if (canUseNative()) {
       try {
@@ -1822,7 +1864,7 @@ const WortweltenFullscreen = (() => {
           promise
             .then(() => {
               pseudoFullscreen = false;
-              if (lockLandscape) lockLandscapeIfMobile();
+              if (orientationMode) lockOrientationIfMobile(orientationMode);
               syncUi();
             })
             .catch(() => {
@@ -1830,7 +1872,7 @@ const WortweltenFullscreen = (() => {
               syncUi();
             });
         } else {
-          if (lockLandscape) lockLandscapeIfMobile();
+          if (orientationMode) lockOrientationIfMobile(orientationMode);
           syncUi();
         }
       } catch {
@@ -1862,15 +1904,15 @@ const WortweltenFullscreen = (() => {
     syncUi();
   }
 
-  function toggle(lockLandscape = false) {
+  function toggle(lockMode = false) {
     if (isActive()) exit();
-    else enter(lockLandscape);
+    else enter(lockMode);
   }
 
-  function enterIfMobile(lockLandscape = true) {
+  function enterIfMobile(lockMode = "landscape") {
     if (!isMobileDevice()) return;
-    if (!isActive()) enter(lockLandscape);
-    else if (lockLandscape) lockLandscapeIfMobile();
+    if (!isActive()) enter(lockMode);
+    else if (lockMode) lockOrientationIfMobile(lockMode === true ? "landscape" : lockMode);
   }
 
   document.addEventListener("fullscreenchange", () => {
@@ -1890,7 +1932,10 @@ const WortweltenFullscreen = (() => {
 
   document.querySelectorAll("[data-fullscreen-toggle]").forEach(btn => {
     btn.addEventListener("click", () => {
-      toggle(isMobileDevice());
+      const mobileLock = isMobileDevice()
+        ? (document.body.classList.contains("xn-playing") ? "portrait" : "landscape")
+        : false;
+      toggle(mobileLock);
     });
   });
 
@@ -1919,6 +1964,7 @@ startForm.addEventListener("submit", event => {
   WortweltenFullscreen.enterIfMobile(true);
   startScreen.hidden = true;
   underwaterShell.hidden = true;
+  if (xenonShell) xenonShell.hidden = true;
   gameShell.hidden = false;
   belowGame.hidden = false;
   window.scrollTo(0, 0);
@@ -1936,20 +1982,40 @@ startUnderwaterButton.addEventListener("click", () => {
   startScreen.hidden = true;
   gameShell.hidden = true;
   belowGame.hidden = true;
+  if (xenonShell) xenonShell.hidden = true;
   underwaterShell.hidden = false;
   window.scrollTo(0, 0);
   WortweltenFullscreen.syncViewport();
   window.UnderwaterGame.open(name);
 });
 
+if (startXenonButton) {
+  startXenonButton.addEventListener("click", () => {
+    const profile = profileForName(selectedName);
+    if (!dataWritable || !profile || !window.XenonGame) return;
+    const name = profile.name;
+    if (!saveAppData({ ...appData, name })) return;
+    WortweltenFullscreen.enterIfMobile("portrait");
+    startScreen.hidden = true;
+    gameShell.hidden = true;
+    belowGame.hidden = true;
+    underwaterShell.hidden = true;
+    if (xenonShell) xenonShell.hidden = false;
+    window.scrollTo(0, 0);
+    WortweltenFullscreen.syncViewport();
+    window.XenonGame.open(name);
+  });
+}
+
 function showMenu() {
-  document.body.classList.remove("playing", "uw-playing");
+  document.body.classList.remove("playing", "uw-playing", "xn-playing");
   WortweltenFullscreen.exit();
   updateOrientation();
   startScreen.hidden = false;
   gameShell.hidden = true;
   belowGame.hidden = true;
   underwaterShell.hidden = true;
+  if (xenonShell) xenonShell.hidden = true;
   renderMenu();
   profileSelect.focus();
 }
@@ -1963,6 +2029,9 @@ if (brandLink) {
     } else if (!underwaterShell.hidden && window.UnderwaterGame && typeof window.UnderwaterGame.close === "function") {
       event.preventDefault();
       window.UnderwaterGame.close();
+    } else if (xenonShell && !xenonShell.hidden && window.XenonGame && typeof window.XenonGame.close === "function") {
+      event.preventDefault();
+      window.XenonGame.close();
     }
   });
 }

@@ -41,7 +41,7 @@ service cloud.firestore {
       return scoreId.size() > prefix.size()
         && scoreId.size() <= 40
         && scoreId[0 : prefix.size()] == prefix
-        && scoreId.matches('^(dungeon|underwater)_p[a-z0-9]+$');
+        && scoreId.matches('^(dungeon|underwater|xenon)_p[a-z0-9]+$');
     }
 
     // Pillar 2: Validation Blueprint matching firebase-blueprint.json HighscoreEntry
@@ -58,7 +58,7 @@ service cloud.firestore {
         && data.game is string
         && data.game.size() >= 1
         && data.game.size() <= 20
-        && (data.game == 'dungeon' || data.game == 'underwater')
+        && (data.game == 'dungeon' || data.game == 'underwater' || data.game == 'xenon')
         && data.score is int
         && data.score >= 0
         && data.score <= 100000000

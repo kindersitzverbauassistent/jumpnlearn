@@ -234,11 +234,11 @@ button, input, select { font: inherit; }
   font-size: 12px;
 }
 
-/* ---------- Dual-World Game Portals ---------- */
+/* ---------- Multi-World Game Portals ---------- */
 .portal-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
   align-items: stretch;
 }
 .portal-card {
@@ -259,6 +259,9 @@ button, input, select { font: inherit; }
 .portal-card-underwater:hover {
   border-color: rgba(47, 184, 212, 0.5);
 }
+.portal-card-xenon:hover {
+  border-color: rgba(235, 134, 68, 0.55);
+}
 .portal-media {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -270,6 +273,9 @@ button, input, select { font: inherit; }
 }
 .portal-media-underwater {
   background: linear-gradient(135deg, #071f33 0%, #0d3a52 100%);
+}
+.portal-media-xenon {
+  background: linear-gradient(135deg, #101724 0%, #2a1e24 100%);
 }
 .portal-media img {
   display: block;
@@ -331,6 +337,15 @@ button, input, select { font: inherit; }
 .start-screen button.portal-btn-underwater:hover:not(:disabled) {
   background: var(--accent-teal-hover);
   border-color: var(--accent-teal-hover);
+}
+.start-screen button.portal-btn-xenon {
+  background: #e28640;
+  border-color: #e28640;
+  color: #160d07;
+}
+.start-screen button.portal-btn-xenon:hover:not(:disabled) {
+  background: #f09a54;
+  border-color: #f09a54;
 }
 
 /* ---------- Dashboard: Highscores & Shared Vocabulary ---------- */
@@ -883,9 +898,77 @@ canvas.boss-aim{cursor:crosshair;touch-action:none}
 .uw-ctrl-fire:hover{background:linear-gradient(180deg,#ffca5c 0%,#e59429 100%)}
 .uw-ctrl-fire.is-pressed,.uw-ctrl-fire:active{background:linear-gradient(180deg,#ffe07d 0%,#f0a332 100%);border-color:#ffffff;color:#120a00;box-shadow:0 1px 0 #5b3207}
 
+/* ---------- In-Game: Xenon-Sektor (Xenon 2 Style) ---------- */
+.xenon-shell{margin:28px 0 32px;background:#0b111c;border:1px solid #4c6482;box-shadow:0 0 0 5px #141d2c,0 24px 55px #05080f;padding:14px 16px 18px;border-radius:10px}
+.xn-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.xn-player-meta{display:flex;align-items:center;gap:10px;color:#edf3fc;font:700 13px "JetBrains Mono",monospace}
+.xn-badge{background:#1b2638;border:1px solid #e28640;color:#f5b468;padding:4px 8px;font-size:11px;letter-spacing:1.2px}
+.xn-top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.xn-util-btn{border:1px solid #4c6482;background:#162030;color:#dce8f7;padding:7px 12px;font:700 12px "JetBrains Mono",monospace;cursor:pointer;white-space:nowrap;border-radius:6px;transition:background-color .14s ease,border-color .14s ease}
+.xn-util-btn:hover{background:#223149;border-color:#7c9bc0}
+.xn-util-btn[aria-pressed="true"]{background:#293c56;border-color:#e89b4c;color:#fff4df}
+.xn-util-btn:focus-visible{outline:2px solid #f5b468;outline-offset:2px}
+#xn-stage{position:relative;width:100%;max-width:960px;margin:auto;aspect-ratio:16/10;border:2px solid #4c6482;box-shadow:0 0 28px rgba(15,24,40,.65);background:#070b14;overflow:hidden;border-radius:6px}
+#xn-stage.is-portrait{aspect-ratio:540/840;max-width:540px}
+#xn-canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
+.xn-screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:rgba(7,11,20,.9);color:#e6eef8;z-index:5;overflow-y:auto}
+.xn-screen.active{display:flex}
+.xn-screen h1{margin:0 0 10px;font-family:var(--font-display);color:#f5b468;font-size:clamp(22px,3.4vw,36px);letter-spacing:.5px}
+.xn-lead{color:#c9d8eb;font-size:clamp(12px,1.5vw,15px);margin:4px 0 10px;max-width:660px;line-height:1.5}
+.xn-hint{color:#9eb5cf;font-size:clamp(12px,1.45vw,14px);margin:4px 0;max-width:650px;line-height:1.5}
+.xn-hint strong{color:#fff0d4}
+.xn-screen-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.xn-btn{font-family:var(--font-sans);font-size:14px;font-weight:700;color:#140c05;background:#e8984c;border:1px solid #ffd296;border-radius:8px;padding:10px 20px;min-height:44px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease}
+.xn-btn:hover{background:#f5ab62}
+.xn-btn.xn-btn-secondary{background:#182334;color:#dce8f7;border-color:#4c6482}
+.xn-btn.xn-btn-secondary:hover{background:#23324a}
+.xn-q{font-size:clamp(18px,2.4vw,24px);font-weight:700;color:#ffd479;margin:10px 0 8px}
+.xn-typing-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;width:min(460px,100%);margin-top:6px}
+.xn-typing-input{flex:1 1 200px;min-width:0;min-height:44px;padding:10px 14px;background:#0e1726;border:2px solid #597496;border-radius:6px;color:#fff6e5;font:700 16px "JetBrains Mono",monospace}
+.xn-typing-input:focus{outline:2px solid #f5b468;outline-offset:2px}
+.xn-final{font-size:18px;font-weight:700;color:#ffd479;margin:8px 0}
+.xn-reveal{font-size:14px;color:#7cf4ff;margin:10px 0 0;min-height:20px}
+
+/* Crispin's Upgrade Shop inside Xenon-Sektor */
+.xn-shop-screen{justify-content:flex-start;padding:16px}
+.xn-shop-dialog{width:min(860px,100%);margin:auto;display:flex;flex-direction:column;gap:14px;text-align:left}
+.xn-shop-header{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid rgba(124,155,192,.25)}
+.xn-shop-merchant{width:82px;height:82px;flex-shrink:0;border-radius:10px;overflow:hidden;border:2px solid #e28640;background:#141e2e}
+.xn-shop-merchant img{display:block;width:100%;height:100%;object-fit:cover}
+.xn-shop-intro{min-width:0;flex:1}
+.xn-shop-intro h2{margin:0 0 4px;font-family:var(--font-display);font-size:clamp(18px,2.3vw,24px);color:#f5b468}
+.xn-shop-quote{margin:0 0 8px;color:#bdd0e6;font-size:13px;line-height:1.45}
+.xn-shop-stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:600 13px "JetBrains Mono",monospace;color:#9eb5cf;font-variant-numeric:tabular-nums}
+.xn-shop-stats strong{color:#ffe08a}
+.xn-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.xn-shop-card{background:#121b2b;border:1px solid #354966;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.xn-shop-card.is-maxed{border-color:#2c5244;background:#101f1b}
+.xn-shop-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.xn-shop-card-head strong{color:#f0f5fc;font-size:13px}
+.xn-shop-lvl{font:600 11px "JetBrains Mono",monospace;color:#8fa8c7;font-variant-numeric:tabular-nums}
+.xn-shop-desc{margin:0;color:#9eb5cf;font-size:11.5px;line-height:1.4;flex:1}
+.xn-shop-buy-btn{width:100%;min-height:36px;padding:6px 10px;border-radius:6px;border:1px solid #e28640;background:#e28640;color:#140c05;font:700 12px "JetBrains Mono",monospace;cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color .14s ease}
+.xn-shop-buy-btn:hover:not(:disabled){background:#f5a25d}
+.xn-shop-buy-btn:disabled{background:#1c2738;border-color:#34455d;color:#6f849e;cursor:not-allowed}
+.xn-shop-footer{display:flex;justify-content:flex-end;padding-top:4px}
+
+.xn-below{max-width:960px;margin:14px auto 0;display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:12px;border-top:1px solid rgba(124,155,192,.22)}
+.xn-instructions{color:#9eb5cf;font-size:12px;line-height:1.6;max-width:500px}
+.xn-instructions strong{color:#f0f5fc;font-size:13px}
+.xn-touch-controls{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.xn-joystick{border-color:rgba(226,134,64,.82);background:radial-gradient(circle at center,#243146 0%,#121a29 72%,#0a101a 100%)}
+.xn-joy-knob{background:radial-gradient(circle at 35% 32%,#ffd08c 0%,#e28640 58%,#8c4717 100%);border-color:#fff2d9}
+.xn-touch-buttons{display:flex;gap:10px;align-items:center}
+.xn-ctrl-btn{border:2px solid #e28640;border-radius:12px;min-width:86px;min-height:72px;padding:8px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:700 18px "JetBrains Mono",monospace;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.xn-ctrl-btn span{font-size:11px;letter-spacing:.8px}
+.xn-ctrl-fire{background:linear-gradient(180deg,#f0a44b 0%,#cc6e24 100%);border-color:#ffe1b0;color:#180e04}
+.xn-ctrl-bomb{background:linear-gradient(180deg,#30435d 0%,#1c293c 100%);border-color:#72a3d4;color:#e6f2ff}
+.xn-ctrl-btn.is-pressed,.xn-ctrl-btn:active{transform:translateY(2px) scale(.96)}
+
 /* ---------- Fullscreen Mode (Mobile & Desktop) ---------- */
 body.is-fullscreen.playing,
-body.is-fullscreen.uw-playing{
+body.is-fullscreen.uw-playing,
+body.is-fullscreen.xn-playing{
   min-height:0;
   height:100dvh;
   height:var(--app-vh,100dvh);
@@ -895,7 +978,9 @@ body.is-fullscreen.uw-playing{
 body.is-fullscreen.playing .masthead,
 body.is-fullscreen.playing .site-footer,
 body.is-fullscreen.uw-playing .masthead,
-body.is-fullscreen.uw-playing .site-footer{
+body.is-fullscreen.uw-playing .site-footer,
+body.is-fullscreen.xn-playing .masthead,
+body.is-fullscreen.xn-playing .site-footer{
   display:none;
 }
 @media (hover: hover) and (pointer: fine){
@@ -949,14 +1034,46 @@ body.is-fullscreen.uw-playing .site-footer{
   body.is-fullscreen:not(.is-touch-device).uw-playing .uw-below{
     display:none;
   }
+  body.is-fullscreen:not(.is-touch-device).xn-playing .page{
+    max-width:none;
+    height:100dvh;
+    height:var(--app-vh,100dvh);
+    padding:8px 16px;
+    display:flex;
+    flex-direction:column;
+  }
+  body.is-fullscreen:not(.is-touch-device).xn-playing .xenon-shell{
+    margin:0;
+    flex:1;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    padding:10px 14px;
+  }
+  body.is-fullscreen:not(.is-touch-device).xn-playing #xn-stage{
+    flex:1;
+    min-height:0;
+    max-width:min(100%,calc((var(--app-vh,100dvh) - 82px) * 16 / 10));
+    width:100%;
+  }
+  body.is-fullscreen:not(.is-touch-device).xn-playing .xn-below{
+    display:none;
+  }
 }
 
 /* ---------- Responsive & Mobile Touch Rules ---------- */
+@media (max-width: 1020px) {
+  .portal-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 900px) {
   .hub-hero,
-  .portal-grid,
   .dashboard {
     grid-template-columns: 1fr;
+  }
+  .xn-shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 700px) {
@@ -988,6 +1105,13 @@ body.is-fullscreen.uw-playing .site-footer{
   .uw-util-btn{padding:6px 9px;font-size:11px}
   .uw-below{flex-direction:column;align-items:stretch;gap:12px}
   .uw-touch-controls{width:100%;justify-content:space-between}
+  .xenon-shell{margin:16px 0 24px;padding:10px}
+  .xn-topbar{gap:8px;margin-bottom:8px}
+  .xn-util-btn{padding:6px 8px;font-size:11px}
+  .xn-below{flex-direction:column;align-items:stretch;gap:12px}
+  .xn-touch-controls{width:100%;justify-content:space-between}
+  .xn-shop-grid{grid-template-columns:1fr}
+  .xn-shop-header{flex-direction:column;align-items:flex-start}
 }
 @media (max-height: 540px) {
   .uw-screen{justify-content:flex-start;padding:10px 14px}
@@ -1102,6 +1226,108 @@ body.is-fullscreen.uw-playing .site-footer{
     min-width:112px;
     min-height:92px;
     border-radius:16px;
+  }
+
+  /* Xenon-Sektor dedicated Mobile Portrait (hochkant) vertical arcade layout */
+  body.is-touch-device.xn-playing{
+    min-height:0;
+    height:100dvh;
+    height:var(--app-vh,100dvh);
+    overflow:hidden;
+  }
+  body.is-touch-device.xn-playing .masthead,
+  body.is-touch-device.xn-playing .site-footer,
+  body.is-touch-device.xn-playing .xn-instructions,
+  body.is-touch-device.xn-playing .xn-player-meta{
+    display:none;
+  }
+  body.is-touch-device.xn-playing .page{
+    position:fixed;
+    inset:0;
+    max-width:none;
+    width:100%;
+    height:100dvh;
+    height:var(--app-vh,100dvh);
+    padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    background:#070b14;
+  }
+  body.is-touch-device.xn-playing .xenon-shell:not([hidden]){
+    margin:0;
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    padding:6px;
+    border-radius:0;
+    border:0;
+    box-shadow:none;
+    background:#070b14;
+  }
+  body.is-touch-device.xn-playing .xn-topbar{
+    margin:0;
+    flex:0 0 auto;
+    justify-content:center;
+  }
+  body.is-touch-device.xn-playing .xn-top-actions{
+    width:100%;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:4px;
+  }
+  body.is-touch-device.xn-playing .xn-util-btn{
+    padding:6px 3px;
+    font-size:10px;
+    text-align:center;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  body.is-touch-device.xn-playing #xn-stage{
+    flex:1 1 auto;
+    min-height:0;
+    max-width:min(100%,calc((var(--app-vh,100dvh) - 168px) * 540 / 840));
+    width:100%;
+    height:auto;
+    margin:0 auto;
+    aspect-ratio:540/840;
+  }
+  body.is-touch-device.xn-playing .xn-shop-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  body.is-touch-device.xn-playing .xn-shop-merchant{
+    width:58px;
+    height:58px;
+  }
+  body.is-touch-device.xn-playing .xn-below{
+    margin:0;
+    padding:6px 4px 2px;
+    max-width:none;
+    width:100%;
+    flex:0 0 auto;
+    border-top:1px solid rgba(124,155,192,.22);
+  }
+  body.is-touch-device.xn-playing .xn-touch-controls{
+    width:100%;
+    justify-content:space-between;
+    gap:10px;
+  }
+  body.is-touch-device.xn-playing .xn-joystick{
+    width:98px;
+    height:98px;
+  }
+  body.is-touch-device.xn-playing .xn-joy-knob{
+    width:42px;
+    height:42px;
+  }
+  body.is-touch-device.xn-playing .xn-ctrl-btn{
+    min-width:74px;
+    min-height:66px;
+    padding:6px 8px;
+    font-size:16px;
   }
 }
 

@@ -7,10 +7,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Wortwelten – Dungeon &amp; Unterwasserabenteuer</title>
-  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit zwei Spielen: Der versunkene Dungeon und Franzos Unterwasserabenteuer.">
-  <meta property="og:title" content="Wortwelten – Dungeon &amp; Unterwasserabenteuer">
-  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit zwei Spielen: Der versunkene Dungeon und Franzos Unterwasserabenteuer.">
+  <title>Wortwelten – Dungeon, U-Boot &amp; Xenon-Sektor</title>
+  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit drei Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer und Xenon-Sektor.">
+  <meta property="og:title" content="Wortwelten – Dungeon, U-Boot &amp; Xenon-Sektor">
+  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit drei Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer und Xenon-Sektor.">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,6 +22,7 @@
   <script src="game.js" defer></script>
   <script src="boss.js" defer></script>
   <script src="underwater.js" defer></script>
+  <script src="xenon.js" defer></script>
 </head>
 <body>
   <main class="page">
@@ -39,9 +40,9 @@
     <section class="start-screen" id="start-screen" aria-label="Startseite">
       <div class="hub-hero">
         <div class="hub-intro">
-          <p class="overline">Gemeinsamer Vokabeltrainer · Zwei Spielwelten</p>
-          <h1>Englisch lernen durch zwei Abenteuer.</h1>
-          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte entweder zu Fuß in den versunkenen Dungeon oder mit dem U-Boot durch die Tiefsee.</p>
+          <p class="overline">Gemeinsamer Vokabeltrainer · Drei Spielwelten</p>
+          <h1>Englisch lernen durch drei Abenteuer.</h1>
+          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, mit dem U-Boot durch die Tiefsee oder im Xenon-Sektor durch den Weltraum.</p>
         </div>
         <div class="profile-hub" id="profile-hub">
           <form id="start-form" class="start-form">
@@ -90,6 +91,20 @@
             </div>
           </div>
         </article>
+
+        <article class="portal-card portal-card-xenon">
+          <div class="portal-media portal-media-xenon">
+            <img src="./src/assets/images/portal_xenon_shooter_1796472125055.jpg" alt="Ein metallischer Raumjäger im Xenon-2-Stil fliegt von unten durch eine biomechanische Weltraumschlucht gegen Alien-Kreaturen und Vokabelkapseln" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">Weltraum-Shooter · Endgegner &amp; Upgrade-Shop · Tastatur, Maus &amp; Touch</p>
+            <h2>Xenon-Sektor</h2>
+            <p>Kämpfe dich von unten nach oben durch Alien-Sektoren, knacke richtige Vokabelkapseln für Bonuswaffen &amp; Leben, besiege Endgegner und rüste dein Schiff im Shop auf.</p>
+            <div class="portal-actions">
+              <button id="start-xenon-button" type="button" class="portal-btn portal-btn-xenon">Raumschiff starten</button>
+            </div>
+          </div>
+        </article>
       </section>
 
       <div class="dashboard">
@@ -118,6 +133,11 @@
             <h3 class="highscore-group-heading">Franzos Unterwasserabenteuer</h3>
             <ol id="underwater-highscore-list" class="highscores"></ol>
             <p id="underwater-highscore-empty" class="empty-note">Noch keine Einträge. Starte deine erste Tauchfahrt!</p>
+          </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Xenon-Sektor</h3>
+            <ol id="xenon-highscore-list" class="highscores"></ol>
+            <p id="xenon-highscore-empty" class="empty-note">Noch keine Einträge. Starte deinen ersten Raumflug!</p>
           </div>
         </section>
 
@@ -330,6 +350,104 @@
       </div>
     </section>
 
+    <section class="xenon-shell" id="xenon-shell" aria-label="Xenon-Sektor Weltraumshooter" hidden>
+      <div class="xn-topbar">
+        <div class="xn-player-meta">
+          <span class="xn-badge">XENON-SEKTOR</span>
+          <strong id="xn-player-name"></strong>
+        </div>
+        <div class="xn-top-actions">
+          <button type="button" id="xn-fullscreen-button" class="xn-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+          <button type="button" id="xn-autofire-toggle" class="xn-util-btn" aria-pressed="true">⚡ Auto-Feuer: An</button>
+          <button type="button" id="xn-speech-toggle" class="xn-util-btn" aria-pressed="true">◖ Sprache: An</button>
+          <button type="button" id="xn-music-toggle" class="xn-util-btn" aria-pressed="true">♫ Musik: An</button>
+          <button type="button" id="xn-back-button" class="xn-util-btn">← Zur Startseite</button>
+        </div>
+      </div>
+
+      <div id="xn-stage">
+        <canvas id="xn-canvas" width="960" height="600" tabindex="-1" aria-label="Xenon-Sektor Weltraumshooter Spielfeld"></canvas>
+
+        <div id="xn-overlay-start" class="xn-screen active">
+          <h1>Xenon-Sektor</h1>
+          <p class="xn-lead">Steuere dein Raumschiff mit WASD / Pfeiltasten, Maus oder Touch-Joystick &middot; Leertaste / Auto-Feuer zum Schießen &middot; B / Shift für Megablast-Bombe.</p>
+          <p class="xn-hint"><strong>Richtige Vokabelkapsel:</strong> Öffne sie für Bonuswaffen, +1 Bonusleben, Punkte &amp; Shop-Credits.</p>
+          <p class="xn-hint"><strong>Falsche Vokabelkapsel:</strong> Explodiert spektakulär und verursacht Schaden (−1 Leben)!</p>
+          <p class="xn-hint">Besiege am Ende jedes Sektors den Endgegner und rüste dein Schiff in Crispins Shop auf.</p>
+          <div class="xn-screen-actions">
+            <button type="button" id="xn-start-btn" class="xn-btn">Starten</button>
+            <button type="button" id="xn-overlay-home-btn" class="xn-btn xn-btn-secondary">Zur Startseite</button>
+          </div>
+        </div>
+
+        <div id="xn-overlay-shop" class="xn-screen xn-shop-screen">
+          <div class="xn-shop-dialog">
+            <div class="xn-shop-header">
+              <div class="xn-shop-merchant">
+                <img src="./src/assets/images/xenon_shopkeeper_1796472125242.jpg" alt="Alien-Mechaniker Crispin im Raumschiff-Shop" referrerpolicy="no-referrer">
+              </div>
+              <div class="xn-shop-intro">
+                <h2 id="xn-shop-title">Crispins Raumschiff-Shop</h2>
+                <p id="xn-shop-quote" class="xn-shop-quote"></p>
+                <div class="xn-shop-stats">
+                  <span>Credits: <strong id="xn-shop-credits">0 ¤</strong></span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span>Status: <strong id="xn-shop-lives">♥ 3/5</strong></span>
+                </div>
+              </div>
+            </div>
+            <div id="xn-shop-grid" class="xn-shop-grid"></div>
+            <div class="xn-shop-footer">
+              <button type="button" id="xn-shop-continue-btn" class="xn-btn">Weiter zum nächsten Sektor →</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="xn-overlay-lastchance" class="xn-screen">
+          <h1>Letzte Chance!</h1>
+          <p id="xn-lc-count" class="xn-hint"></p>
+          <p class="xn-hint">Übersetze 3 Wörter ins Englische. Drei richtige Antworten schenken dir ein neues Leben.</p>
+          <p id="xn-lc-question" class="xn-q"></p>
+          <form id="xn-lc-form" class="xn-typing-form" novalidate>
+            <input type="text" id="xn-lc-input" class="xn-typing-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+            <button type="submit" class="xn-btn">Prüfen</button>
+          </form>
+          <p id="xn-lc-status" class="xn-reveal" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="xn-overlay-gameover" class="xn-screen">
+          <h1>Mission beendet</h1>
+          <p id="xn-go-final" class="xn-final">Punktestand: 0</p>
+          <p id="xn-go-reveal" class="xn-reveal"></p>
+          <div class="xn-screen-actions">
+            <button type="button" id="xn-restart-btn" class="xn-btn">Neustart</button>
+            <button type="button" id="xn-gameover-home-btn" class="xn-btn xn-btn-secondary">Zur Startseite</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="xn-below" id="xn-below">
+        <div class="xn-instructions">
+          <strong>Steuerung:</strong> WASD / Pfeiltasten oder Maus-Zug zum Fliegen · Leertaste / Auto-Feuer zum Schießen · <strong>B / Shift / Rechtsklick</strong> für Megablast-Bombe · <strong>M</strong> Musik an/aus.
+        </div>
+        <div class="xn-touch-controls" id="xn-touch-controls" aria-label="Xenon-Sektor Touch-Steuerung">
+          <div class="uw-joystick xn-joystick" id="xn-joystick" role="application" aria-label="Raumschiff Analog-Joystick">
+            <div class="uw-joy-ring" aria-hidden="true">
+              <span class="uw-joy-dir uw-joy-dir-up">▲</span>
+              <span class="uw-joy-dir uw-joy-dir-left">◀</span>
+              <span class="uw-joy-dir uw-joy-dir-right">▶</span>
+              <span class="uw-joy-dir uw-joy-dir-down">▼</span>
+            </div>
+            <div class="uw-joy-knob xn-joy-knob" id="xn-joy-knob" aria-hidden="true"></div>
+          </div>
+          <div class="xn-touch-buttons">
+            <button type="button" class="xn-ctrl-btn xn-ctrl-bomb" id="xn-bomb-btn" aria-label="Megablast-Bombe auslösen">✹ <span>BOMBE</span></button>
+            <button type="button" class="xn-ctrl-btn xn-ctrl-fire" id="xn-fire-btn" aria-label="Laser abfeuern">➤ <span>FEUER</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="game-message boss-intro" id="boss-intro" hidden>
       <div class="message-card boss-intro-card" role="dialog" aria-modal="true" aria-labelledby="boss-intro-title" aria-describedby="boss-intro-description">
         <span class="message-icon" aria-hidden="true">✦</span>
@@ -377,7 +495,7 @@
     </div>
     <footer class="site-footer">
       <span>Wortwelten · Gemeinsamer Englisch-Vokabeltrainer</span>
-      <span>Der versunkene Dungeon · Franzos Unterwasserabenteuer</span>
+      <span>Der versunkene Dungeon · Franzos Unterwasserabenteuer · Xenon-Sektor</span>
     </footer>
   </main>
 </body>
