@@ -375,10 +375,54 @@ function updateBoss(dt, movementSpeedFactor = 1) {
 function drawBossFigure() {
   ctx.save();
   const breath = Math.sin(animationTime * 3.4) * 4;
-  const hitShake = boss.hitFlash > 0 ? Math.sin(animationTime * 55) * 6 * (boss.hitFlash / 0.28) : 0;
+  const hitRatio = boss.hitFlash > 0 ? boss.hitFlash / 0.28 : 0;
+  const hitShake = hitRatio > 0 ? Math.sin(animationTime * 55) * 6 * hitRatio : 0;
+
+  // Grounded 2.5D boss shadow ellipse on arena floor
+  ctx.fillStyle = "rgba(8, 6, 14, 0.56)";
+  ctx.beginPath();
+  ctx.ellipse(790 + hitShake * 0.5, 386, 128, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // World-themed dramatic back-rim energy aura behind the boss
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const auraColor = [
+    "rgba(246, 134, 52, 0.36)", "rgba(244, 184, 86, 0.30)", "rgba(130, 214, 112, 0.30)",
+    "rgba(104, 212, 248, 0.34)", "rgba(154, 132, 224, 0.34)", "rgba(244, 166, 110, 0.32)",
+    "rgba(242, 162, 212, 0.34)", "rgba(182, 226, 210, 0.28)", "rgba(232, 162, 112, 0.30)",
+    "rgba(232, 198, 128, 0.28)", "rgba(222, 174, 108, 0.32)", "rgba(148, 240, 206, 0.36)"
+  ][worldLevel] || "rgba(246, 134, 52, 0.36)";
+  const aura = ctx.createRadialGradient(790 + hitShake, 225 + breath, 24, 790 + hitShake, 225 + breath, 185);
+  aura.addColorStop(0, hitRatio > 0 ? "rgba(255, 246, 202, 0.72)" : auraColor);
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(790 + hitShake, 225 + breath, 188, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   ctx.translate(hitShake, breath);
   ctx.lineJoin = "round";
   if (worldLevel === 0) {
+    const gargoyle = window.DUNGEON_SPRITES && window.DUNGEON_SPRITES.gargoyle;
+    if (gargoyle && (gargoyle.width || gargoyle.naturalWidth)) {
+      const sw = gargoyle.width || gargoyle.naturalWidth;
+      const sh = gargoyle.height || gargoyle.naturalHeight;
+      const drawH = 356;
+      const drawW = drawH * (sw / sh);
+      const scaleBreath = 1 + Math.sin(animationTime * 3.4) * 0.014;
+      ctx.save();
+      ctx.translate(796, 392);
+      ctx.scale(scaleBreath, 2 - scaleBreath);
+      if (hitRatio > 0) {
+        ctx.filter = `brightness(${(1 + hitRatio * 1.15).toFixed(2)})`;
+      }
+      ctx.drawImage(gargoyle, -drawW * 0.5, -drawH, drawW, drawH);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#201c29";
     ctx.beginPath(); ctx.moveTo(728, 115); ctx.lineTo(688, 38); ctx.lineTo(753, 80);
     ctx.lineTo(827, 80); ctx.lineTo(892, 38); ctx.lineTo(852, 115); ctx.closePath(); ctx.fill();
@@ -576,26 +620,86 @@ function drawBossFigure() {
 function drawBoss() {
   drawBackground(0);
   if (typeof drawWorldAmbience === "function") drawWorldAmbience();
-  ctx.fillStyle = ["#40333a", "#b98150", "#3c5941", "#41465e", "#8a8771", "#a2745c", "#ad8d94", "#6b8060", "#565461", "#6f6863", "#61483e", "#4b395a"][worldLevel]; ctx.fillRect(0, 390, LOGICAL_W, 100);
-  ctx.fillStyle = "#1b1423"; ctx.fillRect(0, 386, LOGICAL_W, 4);
-  ctx.fillStyle = ["#b88c75", "#f7d491", "#a7be75", "#a3c6d8", "#dcd1a1", "#f4ca92", "#f0cfd2", "#cfe0ad", "#b4aeb8", "#d0beae", "#dfbe89", "#ccaad0"][worldLevel]; ctx.fillRect(0, 388, LOGICAL_W, 7);
+
+  // 2.5D Extruded textured boss arena floor
+  const arenaBase = ["#2b2530", "#b98150", "#354f3a", "#323850", "#686e60", "#966852", "#9f7e88", "#5b7254", "#484754", "#5d5754", "#543e35", "#3d2f4d"][worldLevel];
+  const arenaDeck = ["#5e5058", "#e5b678", "#658657", "#627392", "#aba786", "#d6a477", "#d9b7be", "#99b383", "#817e8f", "#9e9389", "#9e7c61", "#7b6392"][worldLevel];
+  const arenaEdge = ["#d9b595", "#fae0a4", "#b8d288", "#a8d2e6", "#e4dca9", "#f6d49d", "#f5dae0", "#d8e9b9", "#c8c2cf", "#ddd0be", "#e9ca96", "#d6b8e0"][worldLevel];
+
+  // Top 2.5D perspective walkway plane
+  ctx.save();
+  ctx.fillStyle = arenaDeck;
+  ctx.fillRect(0, 374, LOGICAL_W, 18);
+  ctx.strokeStyle = "rgba(18, 14, 24, 0.34)";
+  ctx.lineWidth = 2;
+  for (let x = 20; x < LOGICAL_W + 40; x += 68) {
+    ctx.beginPath();
+    ctx.moveTo(x, 392);
+    ctx.lineTo(x - 14, 374);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(16, 12, 24, 0.65)";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 374); ctx.lineTo(LOGICAL_W, 374); ctx.stroke();
+
+  // Front carved stone masonry face
+  ctx.fillStyle = arenaBase;
+  ctx.fillRect(0, 390, LOGICAL_W, 100);
+  if (window.DUNGEON_TEXTURES && window.DUNGEON_TEXTURES.stonePattern) {
+    ctx.save();
+    ctx.globalAlpha = worldLevel === 0 ? 0.68 : 0.24;
+    ctx.fillStyle = window.DUNGEON_TEXTURES.stonePattern;
+    ctx.fillRect(0, 390, LOGICAL_W, 100);
+    ctx.restore();
+  }
+  const floorDepth = ctx.createLinearGradient(0, 390, 0, 490);
+  floorDepth.addColorStop(0, "rgba(10, 9, 16, 0.2)");
+  floorDepth.addColorStop(1, "rgba(6, 5, 12, 0.78)");
+  ctx.fillStyle = floorDepth;
+  ctx.fillRect(0, 390, LOGICAL_W, 100);
+  ctx.fillStyle = "#16111e"; ctx.fillRect(0, 389, LOGICAL_W, 6);
+  ctx.fillStyle = arenaEdge; ctx.fillRect(0, 388, LOGICAL_W, 4);
+  ctx.restore();
+
+  // Flanking 2.5D torch-lit arena stone pillars for chamber depth
+  if (typeof drawPillar === "function") {
+    ctx.save();
+    ctx.translate(10, 0);
+    drawPillar(0);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(952, 0);
+    drawPillar(0);
+    ctx.restore();
+  }
 
   if (state === "bossVictory") {
-    const radius = 32 + boss.victoryTime * 115;
+    const radius = 34 + boss.victoryTime * 118;
     ctx.save();
-    ctx.fillStyle = "#f3a448"; ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(790, 245, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffe89e"; ctx.beginPath(); ctx.arc(790, 245, radius * .58, 0, Math.PI * 2); ctx.fill();
-    for (let i = 0; i < 8; i++) {
-      const ang = animationTime * 3 + i * Math.PI / 4;
-      const sx = 790 + Math.cos(ang) * (radius * 0.85);
-      const sy = 245 + Math.sin(ang) * (radius * 0.85);
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const boomGlow = ctx.createRadialGradient(790, 245, 10, 790, 245, radius * 1.45);
+    boomGlow.addColorStop(0, "rgba(255, 248, 200, 0.92)");
+    boomGlow.addColorStop(0.45, "rgba(248, 162, 58, 0.56)");
+    boomGlow.addColorStop(1, "rgba(218, 72, 24, 0)");
+    ctx.fillStyle = boomGlow;
+    ctx.beginPath(); ctx.arc(790, 245, radius * 1.45, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = "rgba(255, 224, 134, 0.72)";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(790, 245, radius * 0.94, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 10; i++) {
+      const ang = animationTime * 3.2 + i * Math.PI / 5;
+      const sx = 790 + Math.cos(ang) * (radius * 0.84);
+      const sy = 245 + Math.sin(ang) * (radius * 0.84);
       ctx.fillStyle = "#fff8d6";
-      ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    ctx.font = '900 30px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.font = '900 34px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.lineWidth = 6; ctx.strokeStyle = "#1b1423";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 7; ctx.strokeStyle = "#1b1423";
     ctx.strokeText("BESIEGT!", 790, 245);
     ctx.fillStyle = "#ffe885";
     ctx.fillText("BESIEGT!", 790, 245);
@@ -606,60 +710,139 @@ function drawBoss() {
       const y = bossShieldY(i);
       const hovered = boss.aim && boss.aim.x >= bossShieldX && boss.aim.x <= bossShieldX + bossShieldWidth &&
         boss.aim.y >= y && boss.aim.y <= y + bossShieldHeight;
+      const shieldSprite = window.DUNGEON_SPRITES && (hovered
+        ? (window.DUNGEON_SPRITES.signUpper || window.DUNGEON_SPRITES.signLower)
+        : (window.DUNGEON_SPRITES.signLower || window.DUNGEON_SPRITES.signUpper));
       ctx.save();
-      ctx.fillStyle = "rgba(18, 12, 24, 0.5)";
-      ctx.beginPath(); ctx.roundRect(bossShieldX + 3, y + 4, bossShieldWidth, bossShieldHeight, 9); ctx.fill();
-      ctx.fillStyle = hovered ? "#efd09e" : "#d4a679";
-      ctx.beginPath(); ctx.roundRect(bossShieldX, y, bossShieldWidth, bossShieldHeight, 9); ctx.fill();
-      ctx.fillStyle = hovered ? "#fff0ca" : "#e9c49b";
-      ctx.beginPath(); ctx.roundRect(bossShieldX + 3, y + 3, bossShieldWidth - 6, 12, 5); ctx.fill();
-      ctx.strokeStyle = hovered ? "#ffe28a" : "#1b1423";
-      ctx.lineWidth = hovered ? 3.5 : 3;
-      ctx.beginPath(); ctx.roundRect(bossShieldX, y, bossShieldWidth, bossShieldHeight, 9); ctx.stroke();
-      ctx.fillStyle = "#ffe29a";
-      ctx.beginPath(); ctx.arc(bossShieldX + 9, y + 9, 2.3, 0, Math.PI * 2); ctx.arc(bossShieldX + bossShieldWidth - 9, y + 9, 2.3, 0, Math.PI * 2); ctx.fill();
-      ctx.font = '800 17px "Plus Jakarta Sans", Georgia, serif'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255, 246, 224, 0.65)";
-      ctx.strokeText(answer, 790, y + 25, 145);
-      ctx.fillStyle = "#2b1c22";
-      ctx.fillText(answer, 790, y + 25, 145);
+      const cx = bossShieldX + bossShieldWidth * 0.5;
+      const cy = y + bossShieldHeight * 0.5;
+      ctx.translate(cx, cy);
+      if (hovered) ctx.scale(1.045, 1.045);
+
+      if (shieldSprite && (shieldSprite.width || shieldSprite.naturalWidth)) {
+        // Warm aim highlight glow behind hovered plaque
+        if (hovered) {
+          ctx.save();
+          ctx.globalCompositeOperation = "screen";
+          const hGlow = ctx.createRadialGradient(0, 0, 14, 0, 0, 96);
+          hGlow.addColorStop(0, "rgba(255, 224, 128, 0.55)");
+          hGlow.addColorStop(1, "rgba(255, 178, 64, 0)");
+          ctx.fillStyle = hGlow;
+          ctx.beginPath(); ctx.ellipse(0, 0, 98, 42, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        const drawW = bossShieldWidth + 14;
+        const drawH = hovered && window.DUNGEON_SPRITES.signUpper ? bossShieldHeight + 16 : bossShieldHeight + 6;
+        const drawY = hovered && window.DUNGEON_SPRITES.signUpper ? -drawH * 0.56 : -drawH * 0.5;
+        ctx.fillStyle = "rgba(8, 6, 14, 0.62)";
+        ctx.beginPath(); ctx.roundRect(-bossShieldWidth * 0.5 + 3, -bossShieldHeight * 0.5 + 4, bossShieldWidth, bossShieldHeight, 8); ctx.fill();
+        ctx.drawImage(shieldSprite, -drawW * 0.5, drawY, drawW, drawH);
+      } else {
+        ctx.fillStyle = "rgba(14, 10, 22, 0.62)";
+        ctx.beginPath(); ctx.roundRect(-bossShieldWidth * 0.5 + 3, -bossShieldHeight * 0.5 + 4, bossShieldWidth, bossShieldHeight, 9); ctx.fill();
+        ctx.fillStyle = hovered ? "#f2d6a6" : "#d8ac7e";
+        ctx.beginPath(); ctx.roundRect(-bossShieldWidth * 0.5, -bossShieldHeight * 0.5, bossShieldWidth, bossShieldHeight, 9); ctx.fill();
+        ctx.strokeStyle = hovered ? "#ffe28a" : "#1b1423";
+        ctx.lineWidth = hovered ? 3.5 : 3;
+        ctx.stroke();
+      }
+      ctx.font = '800 17px "Plus Jakarta Sans", Georgia, serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = hovered ? "rgba(255, 244, 212, 0.82)" : "rgba(255, 250, 236, 0.86)";
+      ctx.strokeText(answer, 0, 1, 138);
+      ctx.fillStyle = "#221417";
+      ctx.fillText(answer, 0, 1, 138);
       ctx.restore();
     });
+
+    // Forged wrought-iron & bronze boss health nameplate matching the dungeon plaques
     ctx.save();
-    ctx.fillStyle = "#1d1726";
-    ctx.beginPath(); ctx.roundRect(630, 5, 320, 32, 8); ctx.fill();
-    ctx.strokeStyle = "#d9a96c"; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.fillStyle = "#ffe0a3"; ctx.font = '800 16px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillStyle = "rgba(8, 6, 14, 0.65)";
+    ctx.beginPath(); ctx.roundRect(632, 8, 320, 34, 7); ctx.fill();
+    const plateGrad = ctx.createLinearGradient(0, 5, 0, 39);
+    plateGrad.addColorStop(0, "#352b3b");
+    plateGrad.addColorStop(0.5, "#201928");
+    plateGrad.addColorStop(1, "#140f1c");
+    ctx.fillStyle = plateGrad;
+    ctx.beginPath(); ctx.roundRect(630, 5, 320, 34, 7); ctx.fill();
+    ctx.strokeStyle = "#d9a95c"; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 234, 182, 0.25)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(634, 9, 312, 26, 4); ctx.stroke();
+    ctx.fillStyle = "#f2cf84";
+    for (const [rx, ry] of [[638, 12], [942, 12], [638, 32], [942, 32]]) {
+      ctx.beginPath(); ctx.arc(rx, ry, 2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#ffe5ad"; ctx.font = '800 15px "Plus Jakarta Sans", Arial, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(`${bossTypes[worldLevel].name.toLocaleUpperCase()}  ${"♥".repeat(boss.health)}${"♡".repeat(5 - boss.health)}`, 790, 21.5, 300);
+    ctx.fillText(`${bossTypes[worldLevel].name.toLocaleUpperCase()}   ${"♥".repeat(boss.health)}${"♡".repeat(5 - boss.health)}`, 790, 22.5, 294);
     ctx.restore();
   }
 
+  const fireballSprite = window.DUNGEON_SPRITES && window.DUNGEON_SPRITES.fireball;
+  const fireballHueShift = [0, 18, 95, 178, 252, 315, 305, 85, 200, 22, 268, 145][worldLevel] || 0;
   for (const ball of boss.fireballs) {
     ctx.save();
     const outer = ["#d75b2e", "#c99044", "#467d42", "#4b8ac4", "#654d83", "#aa6e92", "#c06ca2", "#718476", "#747c9e", "#a67c4e", "#565070", "#659d91"][worldLevel];
     const inner = ["#ffd077", "#f5d88d", "#c3e780", "#b5f7ff", "#c6c1ee", "#ffdda6", "#ffe4f2", "#e5e9d8", "#f8e6ab", "#f5d79a", "#cfb3d5", "#c3ffe0"][worldLevel];
-    ctx.fillStyle = outer;
-    ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(ball.x, ball.y, 13.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = inner;
-    ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 7.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(ball.x - 4, ball.y - 4, 2.5, 0, Math.PI * 2); ctx.fill();
+    // Radiant projectile energy halo
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const glow = ctx.createRadialGradient(ball.x, ball.y, 4, ball.x, ball.y, 34);
+    glow.addColorStop(0, inner);
+    glow.addColorStop(0.45, outer);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    if (fireballSprite && (fireballSprite.width || fireballSprite.naturalWidth)) {
+      const ang = Math.atan2(ball.vy, ball.vx) + Math.PI;
+      const flickerScale = 1 + Math.sin(animationTime * 28 + ball.x * 0.08) * 0.06;
+      const sw = fireballSprite.width || fireballSprite.naturalWidth;
+      const sh = fireballSprite.height || fireballSprite.naturalHeight;
+      const drawH = 44 * flickerScale;
+      const drawW = drawH * (sw / sh);
+      ctx.translate(ball.x, ball.y);
+      ctx.rotate(ang);
+      if (fireballHueShift !== 0) {
+        ctx.filter = `hue-rotate(${fireballHueShift}deg) saturate(1.12)`;
+      }
+      // Position bright leading magma head directly at (0, 0) with flame tail streaming behind
+      ctx.drawImage(fireballSprite, -drawW * 0.24, -drawH * 0.5, drawW, drawH);
+    } else {
+      ctx.fillStyle = outer;
+      ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, 13.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inner;
+      ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 7.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(ball.x - 4, ball.y - 4, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
   if (state === "boss") {
     ctx.save();
-    ctx.strokeStyle = "#ffe8b899"; ctx.lineWidth = 1.8; ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = "rgba(255, 232, 184, 0.58)"; ctx.lineWidth = 1.8; ctx.setLineDash([7, 7]);
     const aim = boss.aim || { x: bossShieldX, y: boss.playerY - 38 };
-    ctx.beginPath(); ctx.moveTo(boss.playerX + 30, boss.playerY - 38); ctx.lineTo(aim.x, aim.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(boss.playerX + 34, boss.playerY - 38); ctx.lineTo(aim.x, aim.y); ctx.stroke();
     if (boss.aim) {
       ctx.setLineDash([]);
-      ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(aim.x, aim.y, 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.arc(aim.x, aim.y, 11, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = "#ffe08a"; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(aim.x, aim.y, 10, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = "#ffe08a"; ctx.beginPath(); ctx.arc(aim.x, aim.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(aim.x, aim.y, 11, 0, Math.PI * 2); ctx.stroke();
+      // Crisp compass crosshair ticks
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(aim.x + Math.cos(a) * 14, aim.y + Math.sin(a) * 14);
+        ctx.lineTo(aim.x + Math.cos(a) * 7, aim.y + Math.sin(a) * 7);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#fff1b8"; ctx.beginPath(); ctx.arc(aim.x, aim.y, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -669,16 +852,27 @@ function drawBoss() {
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(vy, vx));
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = "#ffffff66"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(-26, 0); ctx.stroke();
-    ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 5.5;
-    ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(2, 0); ctx.stroke();
-    ctx.strokeStyle = "#f4dfb6"; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(0, 0); ctx.stroke();
-    ctx.fillStyle = "#e8f2f5"; ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-7, -5); ctx.lineTo(-5, 0); ctx.lineTo(-7, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#d94b3d";
-    ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(-32, -4); ctx.lineTo(-29, 0); ctx.lineTo(-32, 4); ctx.closePath(); ctx.fill();
+    // Luminous golden flight streak
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const trailGrad = ctx.createLinearGradient(-64, 0, 4, 0);
+    trailGrad.addColorStop(0, "rgba(255, 212, 110, 0)");
+    trailGrad.addColorStop(0.65, "rgba(255, 232, 154, 0.52)");
+    trailGrad.addColorStop(1, "rgba(255, 250, 214, 0.92)");
+    ctx.strokeStyle = trailGrad; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(-64, 0); ctx.lineTo(4, 0); ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 5.6;
+    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(2, 0); ctx.stroke();
+    ctx.strokeStyle = "#d9a973"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(0, 0); ctx.stroke();
+    // Forged steel broadhead tip
+    ctx.fillStyle = "#eef6fa"; ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-6, -5.5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Crimson feathered fletching
+    ctx.fillStyle = "#d94338"; ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(-33, -5); ctx.lineTo(-30, 0); ctx.lineTo(-33, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
   if (boss.invulnerable < 1.2 && (boss.invulnerable === 0 || Math.floor(boss.invulnerable * 8) % 2 === 0)) {
@@ -686,16 +880,59 @@ function drawBoss() {
     ctx.translate(boss.playerX - player.x, boss.playerY - 58 - player.y);
     drawPlayer(boss.playerY >= 390);
     ctx.restore();
+
+    // Hand-crafted recurve fantasy bow that tracks the player's aim angle
+    const bowX = boss.playerX + 30;
+    const bowY = boss.playerY - 37;
+    const aimPt = boss.aim || { x: bossShieldX, y: bowY };
+    const aimAngle = Math.max(-0.85, Math.min(0.65, Math.atan2(aimPt.y - bowY, Math.max(40, aimPt.x - bowX))));
+    const drawPull = boss.arrow ? 0 : 7;
     ctx.save();
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 6.5;
-    ctx.beginPath(); ctx.arc(boss.playerX + 32, boss.playerY - 35, 19, -1.18, 1.18); ctx.stroke();
-    ctx.strokeStyle = "#dfa86e"; ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.arc(boss.playerX + 32, boss.playerY - 35, 19, -1.18, 1.18); ctx.stroke();
+    ctx.translate(bowX, bowY);
+    ctx.rotate(aimAngle);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // Taut bowstring pulling back to nock point
+    ctx.strokeStyle = "rgba(248, 236, 206, 0.88)"; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(1, -21);
+    ctx.lineTo(-drawPull, 0);
+    ctx.lineTo(1, 21);
+    ctx.stroke();
+    // Sculpted recurve oak bow limbs with dark ink contour
+    const drawBowCurve = (color, lw) => {
+      ctx.strokeStyle = color; ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.bezierCurveTo(10, -17, 13, -8, 9, 0);
+      ctx.bezierCurveTo(13, 8, 10, 17, 0, 22);
+      ctx.stroke();
+    };
+    drawBowCurve("#18111e", 7.2);
+    drawBowCurve("#9e693c", 3.6);
+    drawBowCurve("#e0b276", 1.4);
+    // Antique gold bow grip & recurve limb tips
+    ctx.fillStyle = "#e6be6c"; ctx.strokeStyle = "#18111e"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(6.5, -4, 5, 8, 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0.5, -21.5, 2.5, 0, Math.PI * 2); ctx.arc(0.5, 21.5, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Ready nocked arrow sitting on the string whenever no arrow is in flight
+    if (!boss.arrow) {
+      ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.moveTo(-drawPull, 0); ctx.lineTo(16, 0); ctx.stroke();
+      ctx.strokeStyle = "#e8c48d"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-drawPull, 0); ctx.lineTo(15, 0); ctx.stroke();
+      ctx.fillStyle = "#eef6fa"; ctx.strokeStyle = "#1b1423"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(21, 0); ctx.lineTo(13, -4); ctx.lineTo(14.5, 0); ctx.lineTo(13, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
     ctx.restore();
   }
   if (boss.invulnerable > 0) {
+    ctx.save();
     ctx.strokeStyle = "#efd59a"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(boss.playerX + 18, boss.playerY, 28, 8, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (typeof window.drawDungeonVolumetricFog === "function") {
+    window.drawDungeonVolumetricFog(0, "near");
   }
 }

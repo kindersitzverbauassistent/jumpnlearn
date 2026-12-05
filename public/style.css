@@ -494,6 +494,71 @@ button, input, select { font: inherit; }
   font-size: 13px;
   color: var(--text-secondary);
 }
+.highscore-block-master {
+  padding: 14px 16px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(217, 155, 67, 0.11) 0%, rgba(217, 155, 67, 0.03) 100%);
+  border: 1px solid rgba(217, 155, 67, 0.34);
+}
+.highscore-master-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.highscore-master-heading {
+  margin: 0;
+  color: var(--accent-amber-hover);
+  font-size: 14px;
+  letter-spacing: 0.2px;
+}
+.highscore-master-formula {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.highscores-master li {
+  padding: 9px 2px;
+}
+.highscores-master li::marker {
+  color: var(--accent-amber);
+  font-weight: 700;
+}
+.highscore-master-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(100% - 4px);
+  vertical-align: top;
+}
+.highscores-master li strong {
+  float: none;
+  flex-shrink: 0;
+  color: var(--accent-amber-hover);
+  font-size: 13.5px;
+}
+.highscore-master-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-left: 0;
+}
+.highscore-master-name > span {
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.highscore-master-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.2px;
+}
 
 #word-editor,
 #base-word-editor {

@@ -15,14 +15,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261205-3">
+  <link rel="stylesheet" href="style.css?v=20261205-7">
   <script type="module" src="/src/firebase-highscores.ts"></script>
-  <script src="menu.js?v=20261205-3" defer></script>
-  <script src="audio.js?v=20261205-3" defer></script>
-  <script src="game.js?v=20261205-3" defer></script>
-  <script src="boss.js?v=20261205-3" defer></script>
-  <script src="underwater.js?v=20261205-3" defer></script>
-  <script src="xenon.js?v=20261205-3" defer></script>
+  <script src="menu.js?v=20261205-7" defer></script>
+  <script src="audio.js?v=20261205-7" defer></script>
+  <script src="game.js?v=20261205-7" defer></script>
+  <script src="boss.js?v=20261205-7" defer></script>
+  <script src="underwater.js?v=20261205-7" defer></script>
+  <script src="xenon.js?v=20261205-7" defer></script>
 </head>
 <body>
   <main class="page">
@@ -124,7 +124,15 @@
             <button type="button" id="highscore-cleanup-btn" class="cloud-auth-btn cloud-repair-btn" hidden>Duplikate in DB bereinigen</button>
           </div>
           <p id="highscore-subtitle" class="panel-copy">Live-Bestenliste aller Spielerinnen und Spieler.</p>
-          <div class="highscore-block">
+          <div class="highscore-block highscore-block-master">
+            <div class="highscore-master-head">
+              <h3 class="highscore-group-heading highscore-master-heading">★ Master Highscore</h3>
+              <span class="highscore-master-formula">Normiert je Spiel · addiert · × Höchstwert</span>
+            </div>
+            <ol id="master-highscore-list" class="highscores highscores-master"></ol>
+            <p id="master-highscore-empty" class="empty-note">Noch keine Einträge. Spiele eine Runde, um in den Master Highscore einzuziehen!</p>
+          </div>
+          <div class="highscore-block highscore-block-divider">
             <h3 class="highscore-group-heading">Der versunkene Dungeon</h3>
             <ol id="highscore-list" class="highscores"></ol>
             <p id="highscore-empty" class="empty-note">Noch keine Einträge. Starte deinen ersten Lauf!</p>

@@ -175,6 +175,8 @@ const baseCsvImportButton = document.getElementById("base-csv-import-button");
 const baseCsvFile = document.getElementById("base-csv-file");
 const baseWordStatus = document.getElementById("base-word-status");
 const baseWordList = document.getElementById("base-word-list");
+const masterHighscoreList = document.getElementById("master-highscore-list");
+const masterHighscoreEmpty = document.getElementById("master-highscore-empty");
 const highscoreList = document.getElementById("highscore-list");
 const highscoreEmpty = document.getElementById("highscore-empty");
 const underwaterHighscoreList = document.getElementById("underwater-highscore-list");
@@ -1291,9 +1293,8 @@ function renderHighscores() {
     highscoreCleanupBtn.textContent = `Alte Duplikate in DB bereinigen (${dupeCount})`;
   }
 
-  function renderHighscoreRows(listElement, emptyElement, entries, defaultEmptyText) {
-    listElement.replaceChildren();
-    const sorted = [...(entries || [])].sort((a, b) => b.score - a.score || a.date.localeCompare(b.date));
+  function bestEntriesPerPlayer(entries) {
+    const sorted = [...(entries || [])].sort((a, b) => b.score - a.score || String(a.date || "").localeCompare(String(b.date || "")));
     const seenNames = new Set();
     const ranked = [];
     for (const entry of sorted) {
@@ -1302,6 +1303,76 @@ function renderHighscores() {
       seenNames.add(key);
       ranked.push(entry);
     }
+    return ranked;
+  }
+
+  function computeMasterHighscores(dungeonList, underwaterList, xenonList) {
+    const dRanked = bestEntriesPerPlayer(dungeonList);
+    const uRanked = bestEntriesPerPlayer(underwaterList);
+    const xRanked = bestEntriesPerPlayer(xenonList);
+
+    const maxDungeon = dRanked.length ? dRanked[0].score : 0;
+    const maxUnderwater = uRanked.length ? uRanked[0].score : 0;
+    const maxXenon = xRanked.length ? xRanked[0].score : 0;
+    const highestAllGames = Math.max(maxDungeon, maxUnderwater, maxXenon);
+    if (highestAllGames <= 0) return [];
+
+    const byPlayer = new Map();
+    const register = (list, gameKey) => {
+      for (const entry of list) {
+        const key = nameKey(entry.name || "");
+        if (!key) continue;
+        let rec = byPlayer.get(key);
+        if (!rec) {
+          rec = {
+            name: entry.name,
+            ownerUid: entry.ownerUid || "",
+            date: entry.date || "",
+            dungeon: 0,
+            underwater: 0,
+            xenon: 0,
+          };
+          byPlayer.set(key, rec);
+        }
+        if (!rec.ownerUid && entry.ownerUid) rec.ownerUid = entry.ownerUid;
+        if (entry.date && (!rec.date || entry.date < rec.date)) rec.date = entry.date;
+        rec[gameKey] = Math.max(rec[gameKey], entry.score || 0);
+      }
+    };
+
+    register(dRanked, "dungeon");
+    register(uRanked, "underwater");
+    register(xRanked, "xenon");
+
+    const results = [];
+    for (const rec of byPlayer.values()) {
+      const nD = maxDungeon > 0 ? rec.dungeon / maxDungeon : 0;
+      const nU = maxUnderwater > 0 ? rec.underwater / maxUnderwater : 0;
+      const nX = maxXenon > 0 ? rec.xenon / maxXenon : 0;
+      const masterScore = Math.round((nD + nU + nX) * highestAllGames);
+      if (masterScore <= 0) continue;
+      results.push({
+        name: rec.name,
+        ownerUid: rec.ownerUid,
+        date: rec.date,
+        score: masterScore,
+        dungeon: rec.dungeon,
+        underwater: rec.underwater,
+        xenon: rec.xenon,
+        pctD: Math.round(nD * 100),
+        pctU: Math.round(nU * 100),
+        pctX: Math.round(nX * 100),
+        highestAllGames,
+      });
+    }
+
+    results.sort((a, b) => b.score - a.score || String(a.date || "").localeCompare(String(b.date || "")));
+    return results;
+  }
+
+  function renderHighscoreRows(listElement, emptyElement, entries, defaultEmptyText) {
+    listElement.replaceChildren();
+    const ranked = bestEntriesPerPlayer(entries);
     emptyElement.textContent = isGlobal && !cloudLoaded && !cloudErrorMessage
       ? "Globale Bestenliste wird geladen …"
       : defaultEmptyText;
@@ -1324,9 +1395,48 @@ function renderHighscores() {
     });
   }
 
+  function renderMasterHighscoreRows(entries) {
+    if (!masterHighscoreList || !masterHighscoreEmpty) return;
+    masterHighscoreList.replaceChildren();
+    masterHighscoreEmpty.textContent = isGlobal && !cloudLoaded && !cloudErrorMessage
+      ? "Globale Bestenliste wird geladen …"
+      : "Noch keine Einträge. Spiele eine Runde, um in den Master Highscore einzuziehen!";
+    masterHighscoreEmpty.hidden = entries.length > 0;
+
+    entries.forEach(entry => {
+      const row = document.createElement("li");
+      const isSelf = isGlobal && (
+        (cloudUser && entry.ownerUid === cloudUser.uid) ||
+        (selectedName && nameKey(entry.name) === nameKey(selectedName))
+      );
+      if (isSelf) {
+        row.className = "highscore-self";
+      }
+      row.title = `Dungeon: ${entry.dungeon} (${entry.pctD}%) · U-Boot: ${entry.underwater} (${entry.pctU}%) · Xenon: ${entry.xenon} (${entry.pctX}%) · Höchstwert: ${entry.highestAllGames}`;
+
+      const rowInner = document.createElement("div");
+      rowInner.className = "highscore-master-row";
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "highscore-master-name";
+      const nameText = document.createElement("span");
+      nameText.textContent = isSelf ? `${entry.name} (Du)` : entry.name;
+      const meta = document.createElement("small");
+      meta.className = "highscore-master-meta";
+      meta.textContent = `D ${entry.pctD}% · U ${entry.pctU}% · X ${entry.pctX}%`;
+      nameWrap.append(nameText, meta);
+
+      const score = document.createElement("strong");
+      score.textContent = `${entry.score.toLocaleString("de-DE")} ★`;
+      rowInner.append(nameWrap, score);
+      row.append(rowInner);
+      masterHighscoreList.append(row);
+    });
+  }
+
   const dungeonEntries = isGlobal ? cloudHighscores.dungeon : appData.highscores;
   const underwaterEntries = isGlobal ? cloudHighscores.underwater : appData.underwaterHighscores;
   const xenonEntries = isGlobal ? cloudHighscores.xenon : appData.xenonHighscores;
+  renderMasterHighscoreRows(computeMasterHighscores(dungeonEntries, underwaterEntries, xenonEntries));
   renderHighscoreRows(highscoreList, highscoreEmpty, dungeonEntries, "Noch keine Einträge. Starte deinen ersten Lauf!");
   renderHighscoreRows(underwaterHighscoreList, underwaterHighscoreEmpty, underwaterEntries, "Noch keine Einträge. Starte deine erste Tauchfahrt!");
   if (xenonHighscoreList && xenonHighscoreEmpty) {
