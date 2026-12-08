@@ -7,23 +7,25 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Wortwelten – Dungeon, U-Boot, Xenon &amp; Drachenfeuer</title>
-  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit vier Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor und Drachenfeuer.">
-  <meta property="og:title" content="Wortwelten – Dungeon, U-Boot, Xenon &amp; Drachenfeuer">
-  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit vier Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor und Drachenfeuer.">
+  <title>Wortwelten – 6 Englisch-Abenteuer</title>
+  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit sechs Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo und Wortburg Defense.">
+  <meta property="og:title" content="Wortwelten – 6 Englisch-Abenteuer">
+  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit sechs Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo und Wortburg Defense.">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261205-9">
+  <link rel="stylesheet" href="style.css?v=20261208-12">
   <script type="module" src="/src/firebase-highscores.ts"></script>
-  <script src="menu.js?v=20261205-9" defer></script>
-  <script src="audio.js?v=20261205-9" defer></script>
-  <script src="game.js?v=20261205-9" defer></script>
-  <script src="boss.js?v=20261205-9" defer></script>
-  <script src="underwater.js?v=20261205-9" defer></script>
-  <script src="xenon.js?v=20261205-9" defer></script>
-  <script src="dragon.js?v=20261205-9" defer></script>
+  <script type="module" src="/src/dragon2d.ts"></script>
+  <script type="module" src="/src/gta2game.ts"></script>
+  <script type="module" src="/src/towerdefense.ts"></script>
+  <script src="menu.js?v=20261208-12" defer></script>
+  <script src="audio.js?v=20261205-10" defer></script>
+  <script src="game.js?v=20261205-10" defer></script>
+  <script src="boss.js?v=20261205-10" defer></script>
+  <script src="underwater.js?v=20261205-10" defer></script>
+  <script src="xenon.js?v=20261205-10" defer></script>
 </head>
 <body>
   <main class="page">
@@ -41,9 +43,9 @@
     <section class="start-screen" id="start-screen" aria-label="Startseite">
       <div class="hub-hero">
         <div class="hub-intro">
-          <p class="overline">Gemeinsamer Vokabeltrainer · Vier Spielwelten</p>
-          <h1>Englisch lernen durch vier Abenteuer.</h1>
-          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, mit dem U-Boot durch die Tiefsee, im Xenon-Sektor durch den Weltraum oder als feuerspeiender Drache durch die Lüfte.</p>
+          <p class="overline">Gemeinsamer Vokabeltrainer · Sechs Spielwelten</p>
+          <h1>Englisch lernen durch sechs Abenteuer.</h1>
+          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, ins U-Boot, in den Xenon-Sektor, als Drache, durch Neon-City im Top-Down-Racer oder verteidige die Wortburg.</p>
         </div>
         <div class="profile-hub" id="profile-hub">
           <form id="start-form" class="start-form">
@@ -60,7 +62,7 @@
             </div>
           </form>
           <p id="profile-status" class="form-status" role="status" aria-live="polite"></p>
-          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle vier Spiele synchronisiert.</small>
+          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle sechs Spiele synchronisiert.</small>
         </div>
       </div>
 
@@ -109,14 +111,42 @@
 
         <article class="portal-card portal-card-dragon">
           <div class="portal-media portal-media-dragon">
-            <img src="./src/assets/images/portal_dragon_hero_1796737796945.jpg" alt="Ein smaragdgrüner Drache fliegt über ein sonniges Alpental und speit goldenes Feuer gegen Goblin-Zeppeline und Himmelsritter" referrerpolicy="no-referrer">
+            <img src="./src/assets/images/portal_dragon_hero_1796737796945.jpg" alt="Ein gewaltiger Drache fliegt über ein Bergtal und speit Feuer gegen Goblin-Zeppeline und Himmelsritter" referrerpolicy="no-referrer">
           </div>
           <div class="portal-body">
-            <p class="portal-meta">Drachenflug-Action · Feueratem &amp; Drachenkräfte · Maus, 1–4 &amp; Touch</p>
+            <p class="portal-meta">2D-Drachenflug · Vokabeln, Endgegner &amp; Upgrades · Maus, Tastatur &amp; Touch</p>
             <h2>Drachenfeuer</h2>
-            <p>Fliege selbst als smaragdgrüner Drache über das Alpental, speie Feuer auf Luftschiffe und Himmelsritter mit der richtigen Übersetzung und besiege den Blutdrachen im Duell.</p>
+            <p>Fliege als feuerspeiender Drache durch die Lüfte, triff Zeppeline und Himmelsritter mit der richtigen Übersetzung, weiche den Feuerbällen des Endgegners aus und rüste deinen Drachen auf.</p>
             <div class="portal-actions">
               <button id="start-dragon-button" type="button" class="portal-btn portal-btn-dragon">Drachen starten</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="portal-card portal-card-gta">
+          <div class="portal-media portal-media-gta">
+            <img src="./src/assets/images/portal_gta2_city_1796750115014.jpg" alt="Ein roter Retro-Sportwagen driftet aus der Vogelperspektive durch eine neonbeleuchtete Großstadt im GTA-2-Stil" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">Top-Down Open-City · Drift, Nitro &amp; Polizei · WASD, Pfeile &amp; Touch</p>
+            <h2>Neon-City Turbo</h2>
+            <p>Rase und drifte im GTA-2-Stil durch eine lebendige Neon-Metropole, fahre in die leuchtende Drop-Zone mit der richtigen Übersetzung und hänge bei Fehlern die Polizei ab.</p>
+            <div class="portal-actions">
+              <button id="start-gta-button" type="button" class="portal-btn portal-btn-gta">Stadtfahrt starten</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="portal-card portal-card-tower">
+          <div class="portal-media portal-media-tower">
+            <img src="./src/assets/images/portal_tower_defense_1796750114143.jpg" alt="Mittelalterliche Verteidigungstürme mit Bogenschützen, Eis- und Runenmagie schützen eine Burg gegen anstürmende Goblins" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">Tower Defense · 4 Turmtypen, Zauber &amp; Wellen · Maus, Tasten 1–4 &amp; Touch</p>
+            <h2>Wortburg Defense</h2>
+            <p>Löse laufend Vokabeln in der Vokabel-Schmiede für Gold, Mana und Turm-Overdrive, baue und verbessere Bogen-, Eis-, Kanonen- und Runentürme und verteidige die Burg.</p>
+            <div class="portal-actions">
+              <button id="start-tower-button" type="button" class="portal-btn portal-btn-tower">Burg verteidigen</button>
             </div>
           </div>
         </article>
@@ -167,6 +197,16 @@
             <ol id="dragon-highscore-list" class="highscores"></ol>
             <p id="dragon-highscore-empty" class="empty-note">Noch keine Einträge. Schwing dich in die Lüfte!</p>
           </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Neon-City Turbo</h3>
+            <ol id="gta-highscore-list" class="highscores"></ol>
+            <p id="gta-highscore-empty" class="empty-note">Noch keine Einträge. Starte deine erste Stadtfahrt!</p>
+          </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Wortburg Defense</h3>
+            <ol id="tower-highscore-list" class="highscores"></ol>
+            <p id="tower-highscore-empty" class="empty-note">Noch keine Einträge. Verteidige die Wortburg!</p>
+          </div>
         </section>
 
         <section class="panel vocabulary-panel" id="vocab-section">
@@ -182,7 +222,7 @@
           </div>
 
           <div id="vocab-learning-pane">
-            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle vier Spiele synchronisiert.</p>
+            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle sechs Spiele synchronisiert.</p>
             <p id="stats-profile" class="panel-copy stats-profile-line" aria-live="polite"></p>
             <fieldset id="word-editor">
               <form id="word-form" class="word-add">
@@ -480,22 +520,50 @@
         <button type="button" class="dr-util-btn" id="dr-back-btn">← Startseite</button>
         <span class="dr-player-meta" id="dr-player-label"></span>
         <div class="dr-top-actions">
-          <button type="button" class="dr-util-btn" id="dr-voice-btn">🗣 Sprache</button>
-          <button type="button" class="dr-util-btn" id="dr-mute-btn">🔊 Ton</button>
+          <button type="button" class="dr-util-btn" id="dr-voice-btn" aria-pressed="true">🗣 Stimme: An</button>
+          <button type="button" class="dr-util-btn" id="dr-mute-btn" aria-pressed="false">🔊 Ton</button>
           <button type="button" class="dr-util-btn" id="dr-pause-btn">⏸ Pause</button>
           <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
         </div>
       </div>
 
       <div id="dr-stage">
-        <canvas id="dr-canvas" width="960" height="540" aria-label="Spielfeld Drachenfeuer"></canvas>
+        <canvas id="dr-canvas" width="960" height="540" class="dr-canvas-mount" tabindex="-1" aria-label="2D-Spielfeld Drachenfeuer"></canvas>
+
+        <div id="dr-hud" class="dr-hud" hidden>
+          <div class="dr-hud-top">
+            <div class="dr-hud-cluster dr-hud-left">
+              <span class="dr-hud-chip" id="dr-hud-level">LVL 1 · 0/5</span>
+              <span class="dr-hud-hearts" id="dr-hud-hearts">❤️❤️❤️❤️</span>
+              <span class="dr-hud-gold" id="dr-hud-gold">🪙 0</span>
+            </div>
+            <button type="button" class="dr-hud-quest" id="dr-hud-quest" title="Anklicken zum Vorlesen">
+              <span class="dr-hud-dir" id="dr-hud-dir">ÜBERSETZE INS ENGLISCHE</span>
+              <strong class="dr-hud-prompt" id="dr-hud-prompt">der Drache</strong>
+            </button>
+            <div class="dr-hud-cluster dr-hud-right">
+              <strong class="dr-hud-score" id="dr-hud-score">0</strong>
+              <span class="dr-hud-combo" id="dr-hud-combo">DRACHENFLUG 2D</span>
+            </div>
+          </div>
+          <div class="dr-boss-bar" id="dr-boss-bar" hidden>
+            <span id="dr-boss-label">BLUTDRACHE</span>
+            <div class="dr-boss-track"><div class="dr-boss-fill" id="dr-boss-fill" style="width: 100%"></div></div>
+          </div>
+          <div class="dr-wave-banner" id="dr-wave-banner" hidden></div>
+          <div class="dr-feedback" id="dr-feedback" hidden></div>
+          <div class="dr-pause-veil" id="dr-pause-veil" hidden>
+            <strong>PAUSE</strong>
+            <span>Drücke P oder Pause zum Weiterfliegen</span>
+          </div>
+        </div>
 
         <div class="dr-screen" id="dr-start">
           <div class="dr-card">
-            <p class="dr-eyebrow">WORTWELTEN · DRACHENFLUG</p>
+            <p class="dr-eyebrow">2D-DRACHENFLUG · VOKABEL-ACTION</p>
             <h1>DRACHENFEUER</h1>
-            <p class="dr-lead">Du bist der smaragdgrüne Drache! Gleite über das Alpental und speie Feuer auf den Himmelsritter oder Goblin-Zeppelin mit der <strong>richtigen Übersetzung</strong>.</p>
-            <p class="dr-hint">Steuerung: Direkt <strong>klicken / antippen</strong> oder Tasten <strong>1–4</strong> · Drachenkräfte mit <strong>Q / W / E</strong> · Aussprache mit <strong>R</strong>.</p>
+            <p class="dr-lead">Schwing dich als feuerspeiender Drache in die Lüfte! Brenne die Zeppeline und Himmelsritter mit der richtigen Übersetzung vom Himmel und weiche am Ende jedes Levels den Feuerbällen des Endgegners aus.</p>
+            <p class="dr-hint">Steuerung: <strong>Maus / Touch / WASD / Pfeile</strong> zum Fliegen &amp; Ausweichen · <strong>Klick / 1–4 / Leertaste</strong> zum Feuerspeien · <strong>Q / F / E</strong> Drachenkräfte · <strong>R</strong> Vorlesen.</p>
             <p class="dr-best" id="dr-best-line"></p>
             <div class="dr-screen-actions">
               <button type="button" class="dr-btn dr-btn-primary" id="dr-start-btn">IN DIE LÜFTE STEIGEN</button>
@@ -524,14 +592,14 @@
         <div class="dr-screen" id="dr-lastchance" hidden>
           <div class="dr-card">
             <p class="dr-eyebrow">LETZTE CHANCE</p>
-            <h2>Drachenfeuer neu entfachen!</h2>
-            <p class="dr-lc-progress" id="dr-lc-progress"></p>
-            <p class="dr-q" id="dr-lc-word"></p>
-            <form id="dr-lc-form" class="dr-lc-form">
-              <input id="dr-lc-input" class="dr-typing-input" type="text" maxlength="60" required autocomplete="off" autocapitalize="off" placeholder="Englische Übersetzung eingeben">
-              <button type="submit" class="dr-btn dr-btn-primary">PRÜFEN</button>
+            <h2>Rette deinen Drachen!</h2>
+            <p class="dr-lc-progress" id="dr-lc-progress">Rettungswort 1 von 3</p>
+            <p class="dr-q" id="dr-lc-word">der Drache</p>
+            <form class="dr-lc-form" id="dr-lc-form" novalidate>
+              <input type="text" class="dr-typing-input" id="dr-lc-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn dr-btn-primary">Prüfen</button>
             </form>
-            <p class="dr-hint" id="dr-lc-hint"></p>
+            <p class="dr-hint" id="dr-lc-hint">Drei richtige Übersetzungen schenken dir +2 Herzen!</p>
           </div>
         </div>
 
@@ -561,16 +629,262 @@
         <div class="dr-spells" aria-label="Drachenkräfte">
           <button type="button" class="dr-spell-btn dr-spell-frost" id="dr-spell-frost">
             <strong>❄ Eisodem</strong>
-            <span>[Q] · 40 Glut · Verlangsamt</span>
+            <span>[Q] · 40 Glut · Eis &amp; Schüsse weg</span>
           </button>
           <button type="button" class="dr-spell-btn dr-spell-bolt" id="dr-spell-bolt">
             <strong>⚡ Blitzatem</strong>
-            <span>[W] · 50 Glut · 1 Falscher weg</span>
+            <span>[F] · 50 Glut · 1 Falscher weg</span>
           </button>
           <button type="button" class="dr-spell-btn dr-spell-heal" id="dr-spell-heal">
             <strong>💚 Drachenherz</strong>
             <span>[E] · 65 Glut · +1 Herz</span>
           </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="gta-shell" id="gta-shell" aria-label="Neon-City Turbo" hidden>
+      <div class="dr-topbar gta-topbar">
+        <button type="button" class="dr-util-btn" id="gta-back-btn">← Startseite</button>
+        <span class="dr-player-meta" id="gta-player-label"></span>
+        <div class="dr-top-actions">
+          <button type="button" class="dr-util-btn" id="gta-voice-btn" aria-pressed="true">🗣 Stimme: An</button>
+          <button type="button" class="dr-util-btn" id="gta-mute-btn" aria-pressed="false">🔊 Ton</button>
+          <button type="button" class="dr-util-btn" id="gta-pause-btn">⏸ Pause</button>
+          <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+        </div>
+      </div>
+
+      <div id="gta-stage">
+        <canvas id="gta-canvas" width="960" height="540" class="dr-canvas-mount" tabindex="-1" aria-label="Neon-City Turbo Spielfeld"></canvas>
+
+        <div id="gta-hud" class="dr-hud" hidden>
+          <div class="dr-hud-top">
+            <div class="dr-hud-cluster dr-hud-left">
+              <span class="dr-hud-chip" id="gta-hud-district">B1 · DOWNTOWN 0/5</span>
+              <span class="dr-hud-hearts" id="gta-hud-armor">🛡🛡🛡🛡🛡</span>
+              <span class="gta-wanted" id="gta-hud-wanted">☆☆☆</span>
+            </div>
+            <button type="button" class="dr-hud-quest gta-hud-quest" id="gta-hud-quest" title="Anklicken zum Vorlesen">
+              <span class="dr-hud-dir" id="gta-hud-dir">ZIEL-ZONE FINDEN · ENGLISCH</span>
+              <strong class="dr-hud-prompt" id="gta-hud-prompt">das Auto</strong>
+            </button>
+            <div class="dr-hud-cluster dr-hud-right">
+              <strong class="dr-hud-score" id="gta-hud-score">$ 0</strong>
+              <span class="gta-timer" id="gta-hud-timer">⏱ 34s</span>
+              <span class="dr-hud-combo" id="gta-hud-mult">×1 · NEON-CITY</span>
+            </div>
+          </div>
+          <div class="dr-wave-banner" id="gta-banner" hidden></div>
+          <div class="dr-feedback" id="gta-feedback" hidden></div>
+          <div class="dr-pause-veil" id="gta-pause-veil" hidden>
+            <strong>PAUSE</strong>
+            <span>Drücke P oder Pause zum Weiterfahren</span>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="gta-start">
+          <div class="dr-card gta-card">
+            <p class="dr-eyebrow gta-eyebrow">TOP-DOWN OPEN-CITY · GTA-2-STIL</p>
+            <h1>NEON-CITY TURBO</h1>
+            <p class="dr-lead">Rase aus der Vogelperspektive durch die nächtliche Neon-Metropole! Folge den Zielpfeilen rund um dein Auto und parke in der leuchtenden Drop-Zone mit der richtigen Übersetzung.</p>
+            <p class="dr-hint"><strong>WASD / Pfeile</strong> Fahren &amp; Lenken · <strong>Leertaste</strong> Handbremse-Drift · <strong>Shift</strong> Nitro-Boost · <strong>R</strong> Vorlesen · Falsche Zonen erhöhen dein Fahndungslevel (★ Polizei)!</p>
+            <p class="dr-best" id="gta-best-line"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn gta-btn-primary" id="gta-start-btn">MOTOR STARTEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="gta-start-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="gta-lastchance" hidden>
+          <div class="dr-card gta-card">
+            <p class="dr-eyebrow gta-eyebrow">LETZTE CHANCE</p>
+            <h2>Werkstatt-Rettung!</h2>
+            <p class="dr-lc-progress" id="gta-lc-progress">Rettungswort 1 von 3</p>
+            <p class="dr-q" id="gta-lc-word">das Auto</p>
+            <form class="dr-lc-form" id="gta-lc-form" novalidate>
+              <input type="text" class="dr-typing-input" id="gta-lc-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn gta-btn-primary">Prüfen</button>
+            </form>
+            <p class="dr-hint" id="gta-lc-hint">Drei richtige Übersetzungen reparieren deinen Wagen und schütteln die Polizei ab!</p>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="gta-over" hidden>
+          <div class="dr-card gta-card">
+            <p class="dr-eyebrow gta-eyebrow">FAHRT BEENDET</p>
+            <h2>Starke Stadtfahrt!</h2>
+            <p class="dr-stats" id="gta-over-stats"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn gta-btn-primary" id="gta-retry-btn">NOCHMAL FAHREN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="gta-over-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gta-below">
+        <div class="gta-nitro-panel">
+          <div class="dr-mana-head gta-nitro-head">
+            <span>NITRO-TURBO [SHIFT]</span>
+            <strong id="gta-nitro-val">100%</strong>
+          </div>
+          <div class="dr-mana-track">
+            <div class="gta-nitro-fill" id="gta-nitro-fill" style="width: 100%"></div>
+          </div>
+          <p class="gta-mini-tip">Sammle ⚡ Nitro, 🔧 Reparatur &amp; 💵 Cash auf den Straßen · 2 richtige Aufträge löschen ★ Polizei.</p>
+        </div>
+        <div class="gta-touch-pad" aria-label="Fahrzeug-Steuerung">
+          <div class="gta-steer-group">
+            <button type="button" class="gta-ctrl-btn" data-gta-ctrl="left" aria-label="Links lenken">◀</button>
+            <button type="button" class="gta-ctrl-btn" data-gta-ctrl="right" aria-label="Rechts lenken">▶</button>
+          </div>
+          <div class="gta-pedal-group">
+            <button type="button" class="gta-ctrl-btn gta-ctrl-gas" data-gta-ctrl="up" aria-label="Gas geben">▲ GAS</button>
+            <button type="button" class="gta-ctrl-btn" data-gta-ctrl="down" aria-label="Rückwärts / Bremse">▼ RÜCK</button>
+            <button type="button" class="gta-ctrl-btn gta-ctrl-drift" data-gta-ctrl="drift" aria-label="Drift">DRIFT</button>
+            <button type="button" class="gta-ctrl-btn gta-ctrl-nitro" data-gta-ctrl="nitro" aria-label="Nitro">⚡ NITRO</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="td-shell" id="td-shell" aria-label="Wortburg Defense" hidden>
+      <div class="dr-topbar td-topbar">
+        <button type="button" class="dr-util-btn" id="td-back-btn">← Startseite</button>
+        <span class="dr-player-meta" id="td-player-label"></span>
+        <div class="dr-top-actions">
+          <button type="button" class="dr-util-btn" id="td-voice-btn" aria-pressed="true">🗣 Stimme: An</button>
+          <button type="button" class="dr-util-btn" id="td-mute-btn" aria-pressed="false">🔊 Ton</button>
+          <button type="button" class="dr-util-btn" id="td-speed-btn">⏩ 1×</button>
+          <button type="button" class="dr-util-btn" id="td-pause-btn">⏸ Pause</button>
+          <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+        </div>
+      </div>
+
+      <div id="td-stage">
+        <canvas id="td-canvas" width="960" height="540" class="dr-canvas-mount" tabindex="-1" aria-label="Wortburg Defense Spielfeld"></canvas>
+
+        <div id="td-hud" class="dr-hud" hidden>
+          <div class="dr-hud-top td-hud-top">
+            <div class="dr-hud-cluster dr-hud-left">
+              <span class="dr-hud-chip" id="td-hud-wave">WELLE 1</span>
+              <span class="dr-hud-hearts" id="td-hud-lives">🏰 10/10</span>
+              <span class="dr-hud-gold" id="td-hud-gold">🪙 140</span>
+              <span class="td-hud-mana" id="td-hud-mana">✨ 35/100</span>
+            </div>
+            <div class="dr-hud-cluster dr-hud-right">
+              <button type="button" class="td-next-wave-btn" id="td-next-wave-btn" hidden>▶ Nächste Welle (+15🪙)</button>
+              <strong class="dr-hud-score" id="td-hud-score">0</strong>
+            </div>
+          </div>
+          <div class="dr-wave-banner" id="td-banner" hidden></div>
+          <div class="dr-feedback" id="td-feedback" hidden></div>
+          <div class="dr-pause-veil" id="td-pause-veil" hidden>
+            <strong>PAUSE</strong>
+            <span>Drücke P oder Pause zum Weiterverteidigen</span>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="td-start">
+          <div class="dr-card td-card">
+            <p class="dr-eyebrow td-eyebrow">TOWER DEFENSE · VOKABEL-SCHMIEDE</p>
+            <h1>WORTBURG DEFENSE</h1>
+            <p class="dr-lead">Beschütze die Wortburg vor Goblins, Wölfen, Rittern, Ogern und Boss-Drachen! Jede richtige Übersetzung in der <strong>Vokabel-Schmiede</strong> bringt dir Gold, Mana und bei Serien einen mächtigen Turm-Overdrive.</p>
+            <p class="dr-hint"><strong>Klicke auf einen Bauplatz</strong> zum Bauen oder Verbessern · <strong>Tasten 1–4</strong> beantworten Vokabeln blitzschnell · <strong>Q / W / E</strong> wirken Burgzauber · <strong>R</strong> Vorlesen.</p>
+            <p class="dr-best" id="td-best-line"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn td-btn-primary" id="td-start-btn">VERTEIDIGUNG STARTEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="td-start-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="td-lastchance" hidden>
+          <div class="dr-card td-card">
+            <p class="dr-eyebrow td-eyebrow">LETZTE CHANCE</p>
+            <h2>Rette das Burgtor!</h2>
+            <p class="dr-lc-progress" id="td-lc-progress">Rettungswort 1 von 3</p>
+            <p class="dr-q" id="td-lc-word">die Burg</p>
+            <form class="dr-lc-form" id="td-lc-form" novalidate>
+              <input type="text" class="dr-typing-input" id="td-lc-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn td-btn-primary">Prüfen</button>
+            </form>
+            <p class="dr-hint" id="td-lc-hint">Drei richtige Übersetzungen reparieren die Burg (+5 Leben &amp; +80 Gold)!</p>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="td-over" hidden>
+          <div class="dr-card td-card">
+            <p class="dr-eyebrow td-eyebrow">SCHLACHT BEENDET</p>
+            <h2>Tapfere Verteidigung!</h2>
+            <p class="dr-stats" id="td-over-stats"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn td-btn-primary" id="td-retry-btn">NOCHMAL VERTEIDIGEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="td-over-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="td-below">
+        <div class="td-quiz-panel" aria-label="Vokabel-Schmiede">
+          <div class="td-quiz-head">
+            <span class="td-quiz-dir" id="td-quiz-dir">VOKABEL-SCHMIEDE · ENGLISCH</span>
+            <span class="td-quiz-combo" id="td-quiz-combo">Richtig = +🪙 Gold &amp; ✨ Mana</span>
+          </div>
+          <button type="button" class="td-quiz-word" id="td-quiz-word" title="Anklicken zum Vorlesen">die Burg</button>
+          <div class="td-quiz-grid">
+            <button type="button" class="td-ans-btn" id="td-ans-0">1 · castle</button>
+            <button type="button" class="td-ans-btn" id="td-ans-1">2 · tower</button>
+            <button type="button" class="td-ans-btn" id="td-ans-2">3 · knight</button>
+            <button type="button" class="td-ans-btn" id="td-ans-3">4 · bridge</button>
+          </div>
+        </div>
+
+        <div class="td-toolbar">
+          <div class="td-tower-picker" aria-label="Türme bauen">
+            <button type="button" class="td-tower-btn is-selected" data-td-tower="archer">
+              <strong>🏹 Bogenturm</strong>
+              <span>50 🪙 · Schnell</span>
+            </button>
+            <button type="button" class="td-tower-btn" data-td-tower="frost">
+              <strong>❄ Eisturm</strong>
+              <span>75 🪙 · Verlangsamt</span>
+            </button>
+            <button type="button" class="td-tower-btn" data-td-tower="cannon">
+              <strong>💣 Kanone</strong>
+              <span>100 🪙 · Flächenschaden</span>
+            </button>
+            <button type="button" class="td-tower-btn" data-td-tower="rune">
+              <strong>⚡ Runenturm</strong>
+              <span>130 🪙 · Kettenblitz</span>
+            </button>
+          </div>
+
+          <div class="td-selection-row">
+            <span class="td-selected-info" id="td-selected-info">Klicke auf ein Bau-Feld (＋) zum Bauen</span>
+            <div class="td-selection-actions">
+              <button type="button" class="td-action-btn td-upgrade-btn" id="td-upgrade-btn" hidden>⬆ Ausbauen</button>
+              <button type="button" class="td-action-btn td-sell-btn" id="td-sell-btn" hidden>💰 Verkaufen</button>
+            </div>
+          </div>
+
+          <div class="td-spells" aria-label="Burgzauber">
+            <button type="button" class="td-spell-btn td-spell-fire" id="td-spell-fire">
+              <strong>🔥 Feuerregen</strong>
+              <span>[Q] · 40 Mana</span>
+            </button>
+            <button type="button" class="td-spell-btn td-spell-ice" id="td-spell-ice">
+              <strong>❄ Eissturm</strong>
+              <span>[W] · 35 Mana</span>
+            </button>
+            <button type="button" class="td-spell-btn td-spell-heal" id="td-spell-heal">
+              <strong>🛡 Reparieren</strong>
+              <span>[E] · 50 Mana</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -622,7 +936,7 @@
     </div>
     <footer class="site-footer">
       <span>Wortwelten · Gemeinsamer Englisch-Vokabeltrainer</span>
-      <span>Der versunkene Dungeon · Franzos Unterwasserabenteuer · Xenon-Sektor · Drachenfeuer</span>
+      <span>Dungeon · U-Boot · Xenon-Sektor · Drachenfeuer · Neon-City Turbo · Wortburg Defense</span>
     </footer>
   </main>
 </body>
