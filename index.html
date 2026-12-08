@@ -7,22 +7,23 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Wortwelten – Dungeon, U-Boot &amp; Xenon-Sektor</title>
-  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit drei Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer und Xenon-Sektor.">
-  <meta property="og:title" content="Wortwelten – Dungeon, U-Boot &amp; Xenon-Sektor">
-  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit drei Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer und Xenon-Sektor.">
+  <title>Wortwelten – Dungeon, U-Boot, Xenon &amp; Drachenfeuer</title>
+  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit vier Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor und Drachenfeuer.">
+  <meta property="og:title" content="Wortwelten – Dungeon, U-Boot, Xenon &amp; Drachenfeuer">
+  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit vier Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor und Drachenfeuer.">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261205-7">
+  <link rel="stylesheet" href="style.css?v=20261205-9">
   <script type="module" src="/src/firebase-highscores.ts"></script>
-  <script src="menu.js?v=20261205-7" defer></script>
-  <script src="audio.js?v=20261205-7" defer></script>
-  <script src="game.js?v=20261205-7" defer></script>
-  <script src="boss.js?v=20261205-7" defer></script>
-  <script src="underwater.js?v=20261205-7" defer></script>
-  <script src="xenon.js?v=20261205-7" defer></script>
+  <script src="menu.js?v=20261205-9" defer></script>
+  <script src="audio.js?v=20261205-9" defer></script>
+  <script src="game.js?v=20261205-9" defer></script>
+  <script src="boss.js?v=20261205-9" defer></script>
+  <script src="underwater.js?v=20261205-9" defer></script>
+  <script src="xenon.js?v=20261205-9" defer></script>
+  <script src="dragon.js?v=20261205-9" defer></script>
 </head>
 <body>
   <main class="page">
@@ -40,9 +41,9 @@
     <section class="start-screen" id="start-screen" aria-label="Startseite">
       <div class="hub-hero">
         <div class="hub-intro">
-          <p class="overline">Gemeinsamer Vokabeltrainer · Drei Spielwelten</p>
-          <h1>Englisch lernen durch drei Abenteuer.</h1>
-          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, mit dem U-Boot durch die Tiefsee oder im Xenon-Sektor durch den Weltraum.</p>
+          <p class="overline">Gemeinsamer Vokabeltrainer · Vier Spielwelten</p>
+          <h1>Englisch lernen durch vier Abenteuer.</h1>
+          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, mit dem U-Boot durch die Tiefsee, im Xenon-Sektor durch den Weltraum oder als feuerspeiender Drache durch die Lüfte.</p>
         </div>
         <div class="profile-hub" id="profile-hub">
           <form id="start-form" class="start-form">
@@ -59,7 +60,7 @@
             </div>
           </form>
           <p id="profile-status" class="form-status" role="status" aria-live="polite"></p>
-          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle drei Spiele synchronisiert.</small>
+          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle vier Spiele synchronisiert.</small>
         </div>
       </div>
 
@@ -105,6 +106,20 @@
             </div>
           </div>
         </article>
+
+        <article class="portal-card portal-card-dragon">
+          <div class="portal-media portal-media-dragon">
+            <img src="./src/assets/images/portal_dragon_hero_1796737796945.jpg" alt="Ein smaragdgrüner Drache fliegt über ein sonniges Alpental und speit goldenes Feuer gegen Goblin-Zeppeline und Himmelsritter" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">Drachenflug-Action · Feueratem &amp; Drachenkräfte · Maus, 1–4 &amp; Touch</p>
+            <h2>Drachenfeuer</h2>
+            <p>Fliege selbst als smaragdgrüner Drache über das Alpental, speie Feuer auf Luftschiffe und Himmelsritter mit der richtigen Übersetzung und besiege den Blutdrachen im Duell.</p>
+            <div class="portal-actions">
+              <button id="start-dragon-button" type="button" class="portal-btn portal-btn-dragon">Drachen starten</button>
+            </div>
+          </div>
+        </article>
       </section>
 
       <div class="dashboard">
@@ -147,6 +162,11 @@
             <ol id="xenon-highscore-list" class="highscores"></ol>
             <p id="xenon-highscore-empty" class="empty-note">Noch keine Einträge. Starte deinen ersten Raumflug!</p>
           </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Drachenfeuer</h3>
+            <ol id="dragon-highscore-list" class="highscores"></ol>
+            <p id="dragon-highscore-empty" class="empty-note">Noch keine Einträge. Schwing dich in die Lüfte!</p>
+          </div>
         </section>
 
         <section class="panel vocabulary-panel" id="vocab-section">
@@ -162,7 +182,7 @@
           </div>
 
           <div id="vocab-learning-pane">
-            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle drei Spiele synchronisiert.</p>
+            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle vier Spiele synchronisiert.</p>
             <p id="stats-profile" class="panel-copy stats-profile-line" aria-live="polite"></p>
             <fieldset id="word-editor">
               <form id="word-form" class="word-add">
@@ -455,6 +475,106 @@
       </div>
     </section>
 
+    <section class="dragon-shell" id="dragon-shell" aria-label="Drachenfeuer" hidden>
+      <div class="dr-topbar">
+        <button type="button" class="dr-util-btn" id="dr-back-btn">← Startseite</button>
+        <span class="dr-player-meta" id="dr-player-label"></span>
+        <div class="dr-top-actions">
+          <button type="button" class="dr-util-btn" id="dr-voice-btn">🗣 Sprache</button>
+          <button type="button" class="dr-util-btn" id="dr-mute-btn">🔊 Ton</button>
+          <button type="button" class="dr-util-btn" id="dr-pause-btn">⏸ Pause</button>
+          <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+        </div>
+      </div>
+
+      <div id="dr-stage">
+        <canvas id="dr-canvas" width="960" height="540" aria-label="Spielfeld Drachenfeuer"></canvas>
+
+        <div class="dr-screen" id="dr-start">
+          <div class="dr-card">
+            <p class="dr-eyebrow">WORTWELTEN · DRACHENFLUG</p>
+            <h1>DRACHENFEUER</h1>
+            <p class="dr-lead">Du bist der smaragdgrüne Drache! Gleite über das Alpental und speie Feuer auf den Himmelsritter oder Goblin-Zeppelin mit der <strong>richtigen Übersetzung</strong>.</p>
+            <p class="dr-hint">Steuerung: Direkt <strong>klicken / antippen</strong> oder Tasten <strong>1–4</strong> · Drachenkräfte mit <strong>Q / W / E</strong> · Aussprache mit <strong>R</strong>.</p>
+            <p class="dr-best" id="dr-best-line"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn dr-btn-primary" id="dr-start-btn">IN DIE LÜFTE STEIGEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="dr-start-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="dr-upgrade" hidden>
+          <div class="dr-card dr-upgrade-card">
+            <div class="dr-upgrade-head">
+              <div>
+                <p class="dr-eyebrow" id="dr-up-eyebrow">LEVEL 1 GESCHAFFT!</p>
+                <h2 id="dr-up-title">Drachen verbessern</h2>
+              </div>
+              <div class="dr-gold-badge" id="dr-up-gold">🪙 0 Gold</div>
+            </div>
+            <p class="dr-hint" id="dr-up-rank">Verstärke deinen Drachen für das nächste Level!</p>
+            <div class="dr-upgrade-grid" id="dr-upgrade-grid"></div>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn dr-btn-primary" id="dr-next-level-btn">WEITER ZU LEVEL 2 →</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="dr-lastchance" hidden>
+          <div class="dr-card">
+            <p class="dr-eyebrow">LETZTE CHANCE</p>
+            <h2>Drachenfeuer neu entfachen!</h2>
+            <p class="dr-lc-progress" id="dr-lc-progress"></p>
+            <p class="dr-q" id="dr-lc-word"></p>
+            <form id="dr-lc-form" class="dr-lc-form">
+              <input id="dr-lc-input" class="dr-typing-input" type="text" maxlength="60" required autocomplete="off" autocapitalize="off" placeholder="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn dr-btn-primary">PRÜFEN</button>
+            </form>
+            <p class="dr-hint" id="dr-lc-hint"></p>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="dr-over" hidden>
+          <div class="dr-card">
+            <p class="dr-eyebrow">FLUG BEENDET</p>
+            <h2>Starker Drachenflug!</h2>
+            <p class="dr-stats" id="dr-over-stats"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn dr-btn-primary" id="dr-retry-btn">NOCHMAL FLIEGEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="dr-over-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dr-below">
+        <div class="dr-mana-panel">
+          <div class="dr-mana-head">
+            <span>DRACHENGLUT</span>
+            <strong id="dr-mana-value">45 / 100</strong>
+          </div>
+          <div class="dr-mana-track">
+            <div class="dr-mana-fill" id="dr-mana-fill" style="width: 45%"></div>
+          </div>
+        </div>
+        <div class="dr-spells" aria-label="Drachenkräfte">
+          <button type="button" class="dr-spell-btn dr-spell-frost" id="dr-spell-frost">
+            <strong>❄ Eisodem</strong>
+            <span>[Q] · 40 Glut · Verlangsamt</span>
+          </button>
+          <button type="button" class="dr-spell-btn dr-spell-bolt" id="dr-spell-bolt">
+            <strong>⚡ Blitzatem</strong>
+            <span>[W] · 50 Glut · 1 Falscher weg</span>
+          </button>
+          <button type="button" class="dr-spell-btn dr-spell-heal" id="dr-spell-heal">
+            <strong>💚 Drachenherz</strong>
+            <span>[E] · 65 Glut · +1 Herz</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <div class="game-message boss-intro" id="boss-intro" hidden>
       <div class="message-card boss-intro-card" role="dialog" aria-modal="true" aria-labelledby="boss-intro-title" aria-describedby="boss-intro-description">
         <span class="message-icon" aria-hidden="true">✦</span>
@@ -502,7 +622,7 @@
     </div>
     <footer class="site-footer">
       <span>Wortwelten · Gemeinsamer Englisch-Vokabeltrainer</span>
-      <span>Der versunkene Dungeon · Franzos Unterwasserabenteuer · Xenon-Sektor</span>
+      <span>Der versunkene Dungeon · Franzos Unterwasserabenteuer · Xenon-Sektor · Drachenfeuer</span>
     </footer>
   </main>
 </body>

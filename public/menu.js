@@ -131,10 +131,12 @@ const gameShell = document.getElementById("game-shell");
 const belowGame = document.getElementById("below-game");
 const underwaterShell = document.getElementById("underwater-shell");
 const xenonShell = document.getElementById("xenon-shell");
+const dragonShell = document.getElementById("dragon-shell");
 const startForm = document.getElementById("start-form");
 const startButton = document.getElementById("start-button");
 const startUnderwaterButton = document.getElementById("start-underwater-button");
 const startXenonButton = document.getElementById("start-xenon-button");
+const startDragonButton = document.getElementById("start-dragon-button");
 const profileForm = document.getElementById("profile-form");
 const profileCreate = document.getElementById("profile-create");
 const profileSelect = document.getElementById("player-select");
@@ -183,6 +185,8 @@ const underwaterHighscoreList = document.getElementById("underwater-highscore-li
 const underwaterHighscoreEmpty = document.getElementById("underwater-highscore-empty");
 const xenonHighscoreList = document.getElementById("xenon-highscore-list");
 const xenonHighscoreEmpty = document.getElementById("xenon-highscore-empty");
+const dragonHighscoreList = document.getElementById("dragon-highscore-list");
+const dragonHighscoreEmpty = document.getElementById("dragon-highscore-empty");
 const highscoreScopeGlobal = document.getElementById("highscore-scope-global");
 const highscoreScopeLocal = document.getElementById("highscore-scope-local");
 const highscoreSubtitle = document.getElementById("highscore-subtitle");
@@ -194,7 +198,7 @@ let dataWritable = true;
 let highscoreScope = "global";
 let vocabScope = "learning";
 let cloudUser = null;
-let cloudHighscores = { dungeon: [], underwater: [], xenon: [] };
+let cloudHighscores = { dungeon: [], underwater: [], xenon: [], dragon: [] };
 let cloudLoaded = false;
 let cloudErrorMessage = "";
 let cloudAuthBusy = false;
@@ -214,7 +218,7 @@ let unsubscribeActiveProfile = null;
 let subscribedProfileName = "";
 let legacyMigrationRunning = false;
 let cloudBridgeAttached = false;
-const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "" };
+const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "", dragon: "" };
 let appData = {
   cloudSyncVersion: 2,
   name: "",
@@ -224,6 +228,7 @@ let appData = {
   highscores: [],
   underwaterHighscores: [],
   xenonHighscores: [],
+  dragonHighscores: [],
   profiles: [],
   vocabDateFilter: null,
   learningStatsVersion: 1,
@@ -258,6 +263,7 @@ function showStorageError(error) {
   startButton.disabled = true;
   startUnderwaterButton.disabled = true;
   if (startXenonButton) startXenonButton.disabled = true;
+  if (startDragonButton) startDragonButton.disabled = true;
   profileCreate.disabled = true;
   profileSelect.disabled = true;
   wordEditor.disabled = true;
@@ -282,6 +288,7 @@ function validAppData(data) {
     return (data.highscores === undefined || validHighscoreList(data.highscores)) &&
       (data.underwaterHighscores === undefined || validHighscoreList(data.underwaterHighscores)) &&
       (data.xenonHighscores === undefined || validHighscoreList(data.xenonHighscores)) &&
+      (data.dragonHighscores === undefined || validHighscoreList(data.dragonHighscores)) &&
       (data.vocabDateFilter == null || (typeof data.vocabDateFilter === "object" &&
         (data.vocabDateFilter.from == null || typeof data.vocabDateFilter.from === "string") &&
         (data.vocabDateFilter.to == null || typeof data.vocabDateFilter.to === "string")));
@@ -333,6 +340,7 @@ try {
         highscores: parsed.highscores || [],
         underwaterHighscores: parsed.underwaterHighscores || [],
         xenonHighscores: parsed.xenonHighscores || [],
+        dragonHighscores: parsed.dragonHighscores || [],
       };
       hasCompletedCloudMigration = true;
     } else {
@@ -387,6 +395,7 @@ function saveAppData(next) {
       highscores: next.highscores || [],
       underwaterHighscores: next.underwaterHighscores || [],
       xenonHighscores: next.xenonHighscores || [],
+      dragonHighscores: next.dragonHighscores || [],
     };
     localStorage.setItem(storageKey, JSON.stringify(lightweightPrefs));
     return true;
@@ -649,6 +658,7 @@ function setFileBusy(busy) {
   startButton.disabled = unavailable || noProfile;
   startUnderwaterButton.disabled = unavailable || noProfile;
   if (startXenonButton) startXenonButton.disabled = unavailable || noProfile;
+  if (startDragonButton) startDragonButton.disabled = unavailable || noProfile;
   profileCreate.disabled = profileSelect.disabled = unavailable || syncUnavailable;
   wordEditor.disabled = unavailable || noProfile || syncUnavailable;
   if (baseWordEditor) {
@@ -1245,6 +1255,10 @@ function syncProfileBestToCloud() {
   const xenonEntry = targetName
     ? xenonList.find(entry => nameKey(entry.name) === nameKey(targetName))
     : [...xenonList].sort((a, b) => b.score - a.score)[0];
+  const dragonList = appData.dragonHighscores || [];
+  const dragonEntry = targetName
+    ? dragonList.find(entry => nameKey(entry.name) === nameKey(targetName))
+    : [...dragonList].sort((a, b) => b.score - a.score)[0];
   if (dungeonEntry && dungeonEntry.score > 0) {
     submitCloudHighscore("dungeon", dungeonEntry.name, dungeonEntry.score);
   }
@@ -1253,6 +1267,9 @@ function syncProfileBestToCloud() {
   }
   if (xenonEntry && xenonEntry.score > 0) {
     submitCloudHighscore("xenon", xenonEntry.name, xenonEntry.score);
+  }
+  if (dragonEntry && dragonEntry.score > 0) {
+    submitCloudHighscore("dragon", dragonEntry.name, dragonEntry.score);
   }
 }
 
@@ -1306,15 +1323,17 @@ function renderHighscores() {
     return ranked;
   }
 
-  function computeMasterHighscores(dungeonList, underwaterList, xenonList) {
+  function computeMasterHighscores(dungeonList, underwaterList, xenonList, dragonList) {
     const dRanked = bestEntriesPerPlayer(dungeonList);
     const uRanked = bestEntriesPerPlayer(underwaterList);
     const xRanked = bestEntriesPerPlayer(xenonList);
+    const drRanked = bestEntriesPerPlayer(dragonList);
 
     const maxDungeon = dRanked.length ? dRanked[0].score : 0;
     const maxUnderwater = uRanked.length ? uRanked[0].score : 0;
     const maxXenon = xRanked.length ? xRanked[0].score : 0;
-    const highestAllGames = Math.max(maxDungeon, maxUnderwater, maxXenon);
+    const maxDragon = drRanked.length ? drRanked[0].score : 0;
+    const highestAllGames = Math.max(maxDungeon, maxUnderwater, maxXenon, maxDragon);
     if (highestAllGames <= 0) return [];
 
     const byPlayer = new Map();
@@ -1331,6 +1350,7 @@ function renderHighscores() {
             dungeon: 0,
             underwater: 0,
             xenon: 0,
+            dragon: 0,
           };
           byPlayer.set(key, rec);
         }
@@ -1343,13 +1363,15 @@ function renderHighscores() {
     register(dRanked, "dungeon");
     register(uRanked, "underwater");
     register(xRanked, "xenon");
+    register(drRanked, "dragon");
 
     const results = [];
     for (const rec of byPlayer.values()) {
       const nD = maxDungeon > 0 ? rec.dungeon / maxDungeon : 0;
       const nU = maxUnderwater > 0 ? rec.underwater / maxUnderwater : 0;
       const nX = maxXenon > 0 ? rec.xenon / maxXenon : 0;
-      const masterScore = Math.round((nD + nU + nX) * highestAllGames);
+      const nDr = maxDragon > 0 ? rec.dragon / maxDragon : 0;
+      const masterScore = Math.round((nD + nU + nX + nDr) * highestAllGames);
       if (masterScore <= 0) continue;
       results.push({
         name: rec.name,
@@ -1359,9 +1381,11 @@ function renderHighscores() {
         dungeon: rec.dungeon,
         underwater: rec.underwater,
         xenon: rec.xenon,
+        dragon: rec.dragon,
         pctD: Math.round(nD * 100),
         pctU: Math.round(nU * 100),
         pctX: Math.round(nX * 100),
+        pctDr: Math.round(nDr * 100),
         highestAllGames,
       });
     }
@@ -1412,7 +1436,7 @@ function renderHighscores() {
       if (isSelf) {
         row.className = "highscore-self";
       }
-      row.title = `Dungeon: ${entry.dungeon} (${entry.pctD}%) · U-Boot: ${entry.underwater} (${entry.pctU}%) · Xenon: ${entry.xenon} (${entry.pctX}%) · Höchstwert: ${entry.highestAllGames}`;
+      row.title = `Dungeon: ${entry.dungeon} (${entry.pctD}%) · U-Boot: ${entry.underwater} (${entry.pctU}%) · Xenon: ${entry.xenon} (${entry.pctX}%) · Drache: ${entry.dragon} (${entry.pctDr}%) · Höchstwert: ${entry.highestAllGames}`;
 
       const rowInner = document.createElement("div");
       rowInner.className = "highscore-master-row";
@@ -1422,7 +1446,7 @@ function renderHighscores() {
       nameText.textContent = isSelf ? `${entry.name} (Du)` : entry.name;
       const meta = document.createElement("small");
       meta.className = "highscore-master-meta";
-      meta.textContent = `D ${entry.pctD}% · U ${entry.pctU}% · X ${entry.pctX}%`;
+      meta.textContent = `D ${entry.pctD}% · U ${entry.pctU}% · X ${entry.pctX}% · Dr ${entry.pctDr}%`;
       nameWrap.append(nameText, meta);
 
       const score = document.createElement("strong");
@@ -1436,11 +1460,15 @@ function renderHighscores() {
   const dungeonEntries = isGlobal ? cloudHighscores.dungeon : appData.highscores;
   const underwaterEntries = isGlobal ? cloudHighscores.underwater : appData.underwaterHighscores;
   const xenonEntries = isGlobal ? cloudHighscores.xenon : appData.xenonHighscores;
-  renderMasterHighscoreRows(computeMasterHighscores(dungeonEntries, underwaterEntries, xenonEntries));
+  const dragonEntries = isGlobal ? (cloudHighscores.dragon || []) : (appData.dragonHighscores || []);
+  renderMasterHighscoreRows(computeMasterHighscores(dungeonEntries, underwaterEntries, xenonEntries, dragonEntries));
   renderHighscoreRows(highscoreList, highscoreEmpty, dungeonEntries, "Noch keine Einträge. Starte deinen ersten Lauf!");
   renderHighscoreRows(underwaterHighscoreList, underwaterHighscoreEmpty, underwaterEntries, "Noch keine Einträge. Starte deine erste Tauchfahrt!");
   if (xenonHighscoreList && xenonHighscoreEmpty) {
     renderHighscoreRows(xenonHighscoreList, xenonHighscoreEmpty, xenonEntries, "Noch keine Einträge. Starte deinen ersten Raumflug!");
+  }
+  if (dragonHighscoreList && dragonHighscoreEmpty) {
+    renderHighscoreRows(dragonHighscoreList, dragonHighscoreEmpty, dragonEntries, "Noch keine Einträge. Schwing dich in die Lüfte!");
   }
 }
 
@@ -2059,6 +2087,27 @@ function topXenonHighscore() {
   return localBest;
 }
 
+function saveDragonHighscore(name, score) {
+  submitCloudHighscore("dragon", name, score);
+  if (!dataWritable || !name) return false;
+  const list = appData.dragonHighscores || [];
+  const existing = list.find(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (existing && existing.score >= score) return true;
+  const dragonHighscores = list.filter(entry => entry !== existing);
+  dragonHighscores.push({ name, score, date: new Date().toISOString() });
+  return saveAppData({ ...appData, dragonHighscores });
+}
+
+function topDragonHighscore() {
+  const list = appData.dragonHighscores || [];
+  const localBest = list.reduce((best, entry) => Math.max(best, entry.score), 0);
+  if (cloudUser) {
+    const ownCloud = (cloudHighscores.dragon || []).find(entry => entry.ownerUid === cloudUser.uid);
+    if (ownCloud) return Math.max(localBest, ownCloud.score);
+  }
+  return localBest;
+}
+
 profileForm.addEventListener("submit", async event => {
   event.preventDefault();
   const name = nameInput.value.trim();
@@ -2286,6 +2335,7 @@ startForm.addEventListener("submit", event => {
   startScreen.hidden = true;
   underwaterShell.hidden = true;
   if (xenonShell) xenonShell.hidden = true;
+  if (dragonShell) dragonShell.hidden = true;
   gameShell.hidden = false;
   belowGame.hidden = false;
   window.scrollTo(0, 0);
@@ -2304,6 +2354,7 @@ startUnderwaterButton.addEventListener("click", () => {
   gameShell.hidden = true;
   belowGame.hidden = true;
   if (xenonShell) xenonShell.hidden = true;
+  if (dragonShell) dragonShell.hidden = true;
   underwaterShell.hidden = false;
   window.scrollTo(0, 0);
   WortweltenFullscreen.syncViewport();
@@ -2321,6 +2372,7 @@ if (startXenonButton) {
     gameShell.hidden = true;
     belowGame.hidden = true;
     underwaterShell.hidden = true;
+    if (dragonShell) dragonShell.hidden = true;
     if (xenonShell) xenonShell.hidden = false;
     window.scrollTo(0, 0);
     WortweltenFullscreen.syncViewport();
@@ -2328,8 +2380,27 @@ if (startXenonButton) {
   });
 }
 
+if (startDragonButton) {
+  startDragonButton.addEventListener("click", () => {
+    const profile = profileForName(selectedName);
+    if (!dataWritable || !profile || !window.DragonGame) return;
+    const name = profile.name;
+    if (!saveAppData({ ...appData, name })) return;
+    WortweltenFullscreen.enterIfMobile(true);
+    startScreen.hidden = true;
+    gameShell.hidden = true;
+    belowGame.hidden = true;
+    underwaterShell.hidden = true;
+    if (xenonShell) xenonShell.hidden = true;
+    if (dragonShell) dragonShell.hidden = false;
+    window.scrollTo(0, 0);
+    WortweltenFullscreen.syncViewport();
+    window.DragonGame.open(name);
+  });
+}
+
 function showMenu() {
-  document.body.classList.remove("playing", "uw-playing", "xn-playing");
+  document.body.classList.remove("playing", "uw-playing", "xn-playing", "dr-playing");
   WortweltenFullscreen.exit();
   updateOrientation();
   startScreen.hidden = false;
@@ -2337,6 +2408,7 @@ function showMenu() {
   belowGame.hidden = true;
   underwaterShell.hidden = true;
   if (xenonShell) xenonShell.hidden = true;
+  if (dragonShell) dragonShell.hidden = true;
   renderMenu();
   profileSelect.focus();
 }
@@ -2353,6 +2425,9 @@ if (brandLink) {
     } else if (xenonShell && !xenonShell.hidden && window.XenonGame && typeof window.XenonGame.close === "function") {
       event.preventDefault();
       window.XenonGame.close();
+    } else if (dragonShell && !dragonShell.hidden && window.DragonGame && typeof window.DragonGame.close === "function") {
+      event.preventDefault();
+      window.DragonGame.close();
     }
   });
 }
