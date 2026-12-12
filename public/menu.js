@@ -134,6 +134,8 @@ const xenonShell = document.getElementById("xenon-shell");
 const dragonShell = document.getElementById("dragon-shell");
 const gtaShell = document.getElementById("gta-shell");
 const towerShell = document.getElementById("td-shell");
+const pongShell = document.getElementById("pong-shell");
+const nfsShell = document.getElementById("nfs-shell");
 const startForm = document.getElementById("start-form");
 const startButton = document.getElementById("start-button");
 const startUnderwaterButton = document.getElementById("start-underwater-button");
@@ -141,6 +143,8 @@ const startXenonButton = document.getElementById("start-xenon-button");
 const startDragonButton = document.getElementById("start-dragon-button");
 const startGtaButton = document.getElementById("start-gta-button");
 const startTowerButton = document.getElementById("start-tower-button");
+const startPongButton = document.getElementById("start-pong-button");
+const startNfsButton = document.getElementById("start-nfs-button");
 const profileForm = document.getElementById("profile-form");
 const profileCreate = document.getElementById("profile-create");
 const profileSelect = document.getElementById("player-select");
@@ -195,6 +199,10 @@ const gtaHighscoreList = document.getElementById("gta-highscore-list");
 const gtaHighscoreEmpty = document.getElementById("gta-highscore-empty");
 const towerHighscoreList = document.getElementById("tower-highscore-list");
 const towerHighscoreEmpty = document.getElementById("tower-highscore-empty");
+const pongHighscoreList = document.getElementById("pong-highscore-list");
+const pongHighscoreEmpty = document.getElementById("pong-highscore-empty");
+const nfsHighscoreList = document.getElementById("nfs-highscore-list");
+const nfsHighscoreEmpty = document.getElementById("nfs-highscore-empty");
 const highscoreScopeGlobal = document.getElementById("highscore-scope-global");
 const highscoreScopeLocal = document.getElementById("highscore-scope-local");
 const highscoreSubtitle = document.getElementById("highscore-subtitle");
@@ -206,7 +214,7 @@ let dataWritable = true;
 let highscoreScope = "global";
 let vocabScope = "learning";
 let cloudUser = null;
-let cloudHighscores = { dungeon: [], underwater: [], xenon: [], dragon: [], gta: [], tower: [] };
+let cloudHighscores = { dungeon: [], underwater: [], xenon: [], dragon: [], gta: [], tower: [], pong: [], nfs: [] };
 let cloudLoaded = false;
 let cloudErrorMessage = "";
 let cloudAuthBusy = false;
@@ -226,7 +234,7 @@ let unsubscribeActiveProfile = null;
 let subscribedProfileName = "";
 let legacyMigrationRunning = false;
 let cloudBridgeAttached = false;
-const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "", dragon: "", gta: "", tower: "" };
+const lastSubmittedCloud = { dungeon: "", underwater: "", xenon: "", dragon: "", gta: "", tower: "", pong: "", nfs: "" };
 let appData = {
   cloudSyncVersion: 2,
   name: "",
@@ -239,6 +247,8 @@ let appData = {
   dragonHighscores: [],
   gtaHighscores: [],
   towerHighscores: [],
+  pongHighscores: [],
+  nfsHighscores: [],
   profiles: [],
   vocabDateFilter: null,
   learningStatsVersion: 1,
@@ -276,6 +286,8 @@ function showStorageError(error) {
   if (startDragonButton) startDragonButton.disabled = true;
   if (startGtaButton) startGtaButton.disabled = true;
   if (startTowerButton) startTowerButton.disabled = true;
+  if (startPongButton) startPongButton.disabled = true;
+  if (startNfsButton) startNfsButton.disabled = true;
   profileCreate.disabled = true;
   profileSelect.disabled = true;
   wordEditor.disabled = true;
@@ -303,6 +315,8 @@ function validAppData(data) {
       (data.dragonHighscores === undefined || validHighscoreList(data.dragonHighscores)) &&
       (data.gtaHighscores === undefined || validHighscoreList(data.gtaHighscores)) &&
       (data.towerHighscores === undefined || validHighscoreList(data.towerHighscores)) &&
+      (data.pongHighscores === undefined || validHighscoreList(data.pongHighscores)) &&
+      (data.nfsHighscores === undefined || validHighscoreList(data.nfsHighscores)) &&
       (data.vocabDateFilter == null || (typeof data.vocabDateFilter === "object" &&
         (data.vocabDateFilter.from == null || typeof data.vocabDateFilter.from === "string") &&
         (data.vocabDateFilter.to == null || typeof data.vocabDateFilter.to === "string")));
@@ -357,6 +371,8 @@ try {
         dragonHighscores: parsed.dragonHighscores || [],
         gtaHighscores: parsed.gtaHighscores || [],
         towerHighscores: parsed.towerHighscores || [],
+        pongHighscores: parsed.pongHighscores || [],
+        nfsHighscores: parsed.nfsHighscores || [],
       };
       hasCompletedCloudMigration = true;
     } else {
@@ -414,6 +430,8 @@ function saveAppData(next) {
       dragonHighscores: next.dragonHighscores || [],
       gtaHighscores: next.gtaHighscores || [],
       towerHighscores: next.towerHighscores || [],
+      pongHighscores: next.pongHighscores || [],
+      nfsHighscores: next.nfsHighscores || [],
     };
     localStorage.setItem(storageKey, JSON.stringify(lightweightPrefs));
     return true;
@@ -669,16 +687,136 @@ function rebuildEffectiveWords(playerWords = cloudPlayerWords, data = appData) {
 
 appData.words = rebuildEffectiveWords(cloudPlayerWords, appData);
 
+const GAME_VIEWPORT_SPECS = [
+  {
+    id: "dungeon",
+    button: startButton,
+    noteEl: document.getElementById("viewport-note-dungeon"),
+    minPortraitW: 320, minPortraitH: 460,
+    minLandscapeW: 480, minLandscapeH: 260,
+    hintRotate: "Anzeige im aktuellen Format zu eng – bitte Gerät drehen.",
+    hintTooSmall: "Display zu klein (mind. 480 × 260 px) – größeres Gerät oder Fenster nutzen."
+  },
+  {
+    id: "underwater",
+    button: startUnderwaterButton,
+    noteEl: document.getElementById("viewport-note-underwater"),
+    minPortraitW: 320, minPortraitH: 460,
+    minLandscapeW: 500, minLandscapeH: 270,
+    hintRotate: "Anzeige im aktuellen Format zu eng – bitte Gerät drehen.",
+    hintTooSmall: "Display zu klein (mind. 500 × 270 px) – größeres Gerät oder Fenster nutzen."
+  },
+  {
+    id: "xenon",
+    button: startXenonButton,
+    noteEl: document.getElementById("viewport-note-xenon"),
+    minPortraitW: 320, minPortraitH: 460,
+    minLandscapeW: 500, minLandscapeH: 270,
+    hintRotate: "Anzeige im aktuellen Format zu eng – bitte Gerät drehen.",
+    hintTooSmall: "Display zu klein (mind. 500 × 270 px) – größeres Gerät oder Fenster nutzen."
+  },
+  {
+    id: "dragon",
+    button: startDragonButton,
+    noteEl: document.getElementById("viewport-note-dragon"),
+    minPortraitW: 340, minPortraitH: 500,
+    minLandscapeW: 520, minLandscapeH: 280,
+    hintRotate: "Im Hochformat zu schmal – bitte ins Querformat drehen oder Tablet/PC nutzen.",
+    hintTooSmall: "Display zu klein für Drachenfeuer (mind. 520 × 280 px – Tablet oder PC empfohlen)."
+  },
+  {
+    id: "gta",
+    button: startGtaButton,
+    noteEl: document.getElementById("viewport-note-gta"),
+    minPortraitW: 340, minPortraitH: 520,
+    minLandscapeW: 540, minLandscapeH: 290,
+    hintRotate: "Im Hochformat zu eng – bitte ins Querformat drehen oder Tablet/PC nutzen.",
+    hintTooSmall: "Display zu klein für Neon-City Turbo (mind. 540 × 290 px – Tablet oder PC empfohlen)."
+  },
+  {
+    id: "tower",
+    button: startTowerButton,
+    noteEl: document.getElementById("viewport-note-tower"),
+    minPortraitW: 600, minPortraitH: 640,
+    minLandscapeW: 620, minLandscapeH: 320,
+    hintRotate: "Im Hochformat zu schmal für Turmbau & Vokabel-Schmiede – bitte ins Querformat drehen oder Tablet/PC nutzen.",
+    hintTooSmall: "Display zu klein für Wortburg Defense (mind. 620 × 320 px – Tablet oder PC empfohlen)."
+  },
+  {
+    id: "pong",
+    button: startPongButton,
+    noteEl: document.getElementById("viewport-note-pong"),
+    minPortraitW: 340, minPortraitH: 480,
+    minLandscapeW: 500, minLandscapeH: 270,
+    hintRotate: "Im Hochformat zu eng – bitte ins Querformat drehen.",
+    hintTooSmall: "Display zu klein für Retro-Pong (mind. 500 × 270 px – größeres Gerät nutzen)."
+  },
+  {
+    id: "nfs",
+    button: startNfsButton,
+    noteEl: document.getElementById("viewport-note-nfs"),
+    minPortraitW: 340, minPortraitH: 520,
+    minLandscapeW: 540, minLandscapeH: 290,
+    hintRotate: "Im Hochformat zu eng – bitte ins Querformat drehen oder Tablet/PC nutzen.",
+    hintTooSmall: "Display zu klein für Midnight Turbo 3D (mind. 540 × 290 px – Tablet oder PC empfohlen)."
+  }
+];
+
+let lastFileBusy = false;
+
+function currentViewportSize() {
+  const vw = Math.round(window.visualViewport ? window.visualViewport.width : window.innerWidth);
+  const vh = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+  return { vw, vh };
+}
+
+function evaluateGameViewport(spec) {
+  const { vw, vh } = currentViewportSize();
+  const isPortrait = vh > vw;
+  const fitsNow = isPortrait
+    ? (vw >= spec.minPortraitW && vh >= spec.minPortraitH)
+    : (vw >= spec.minLandscapeW && vh >= spec.minLandscapeH);
+  if (fitsNow) {
+    return { ok: true, reason: "" };
+  }
+  const fitsIfRotatedToLandscape = isPortrait && (vh >= spec.minLandscapeW && vw >= spec.minLandscapeH);
+  if (fitsIfRotatedToLandscape) {
+    return { ok: false, reason: spec.hintRotate };
+  }
+  const fitsIfRotatedToPortrait = !isPortrait && (vh >= spec.minPortraitW && vw >= spec.minPortraitH);
+  if (fitsIfRotatedToPortrait) {
+    return { ok: false, reason: "Anzeige zu niedrig – bitte Gerät drehen oder Fenster vergrößern." };
+  }
+  return { ok: false, reason: spec.hintTooSmall };
+}
+
+function isGameViewportPlayable(gameId) {
+  const spec = GAME_VIEWPORT_SPECS.find(item => item.id === gameId);
+  return spec ? evaluateGameViewport(spec).ok : true;
+}
+
 function setFileBusy(busy) {
-  const unavailable = busy || cloudPlayerBusy || !dataWritable;
+  lastFileBusy = Boolean(busy);
+  const unavailable = lastFileBusy || cloudPlayerBusy || !dataWritable;
   const noProfile = !profileForName(selectedName);
   const syncUnavailable = !window.CloudPlayerSync;
-  startButton.disabled = unavailable || noProfile;
-  startUnderwaterButton.disabled = unavailable || noProfile;
-  if (startXenonButton) startXenonButton.disabled = unavailable || noProfile;
-  if (startDragonButton) startDragonButton.disabled = unavailable || noProfile;
-  if (startGtaButton) startGtaButton.disabled = unavailable || noProfile;
-  if (startTowerButton) startTowerButton.disabled = unavailable || noProfile;
+  for (const spec of GAME_VIEWPORT_SPECS) {
+    if (!spec.button) continue;
+    const vp = evaluateGameViewport(spec);
+    spec.button.disabled = unavailable || noProfile || !vp.ok;
+    spec.button.classList.toggle("is-viewport-blocked", !vp.ok);
+    if (!vp.ok) {
+      spec.button.title = vp.reason;
+    } else if (noProfile) {
+      spec.button.title = "Bitte zuerst ein Spielerprofil auswählen.";
+    } else {
+      spec.button.removeAttribute("title");
+    }
+    if (spec.noteEl) {
+      spec.noteEl.textContent = vp.reason;
+      spec.noteEl.hidden = vp.ok;
+    }
+  }
   profileCreate.disabled = profileSelect.disabled = unavailable || syncUnavailable;
   wordEditor.disabled = unavailable || noProfile || syncUnavailable;
   if (baseWordEditor) {
@@ -1287,6 +1425,14 @@ function syncProfileBestToCloud() {
   const towerEntry = targetName
     ? towerList.find(entry => nameKey(entry.name) === nameKey(targetName))
     : [...towerList].sort((a, b) => b.score - a.score)[0];
+  const pongList = appData.pongHighscores || [];
+  const pongEntry = targetName
+    ? pongList.find(entry => nameKey(entry.name) === nameKey(targetName))
+    : [...pongList].sort((a, b) => b.score - a.score)[0];
+  const nfsList = appData.nfsHighscores || [];
+  const nfsEntry = targetName
+    ? nfsList.find(entry => nameKey(entry.name) === nameKey(targetName))
+    : [...nfsList].sort((a, b) => b.score - a.score)[0];
   if (dungeonEntry && dungeonEntry.score > 0) {
     submitCloudHighscore("dungeon", dungeonEntry.name, dungeonEntry.score);
   }
@@ -1304,6 +1450,12 @@ function syncProfileBestToCloud() {
   }
   if (towerEntry && towerEntry.score > 0) {
     submitCloudHighscore("tower", towerEntry.name, towerEntry.score);
+  }
+  if (pongEntry && pongEntry.score > 0) {
+    submitCloudHighscore("pong", pongEntry.name, pongEntry.score);
+  }
+  if (nfsEntry && nfsEntry.score > 0) {
+    submitCloudHighscore("nfs", nfsEntry.name, nfsEntry.score);
   }
 }
 
@@ -1357,13 +1509,15 @@ function renderHighscores() {
     return ranked;
   }
 
-  function computeMasterHighscores(dungeonList, underwaterList, xenonList, dragonList, gtaList, towerList) {
+  function computeMasterHighscores(dungeonList, underwaterList, xenonList, dragonList, gtaList, towerList, pongList, nfsList) {
     const dRanked = bestEntriesPerPlayer(dungeonList);
     const uRanked = bestEntriesPerPlayer(underwaterList);
     const xRanked = bestEntriesPerPlayer(xenonList);
     const drRanked = bestEntriesPerPlayer(dragonList);
     const gRanked = bestEntriesPerPlayer(gtaList);
     const tRanked = bestEntriesPerPlayer(towerList);
+    const pRanked = bestEntriesPerPlayer(pongList);
+    const nRanked = bestEntriesPerPlayer(nfsList);
 
     const maxDungeon = dRanked.length ? dRanked[0].score : 0;
     const maxUnderwater = uRanked.length ? uRanked[0].score : 0;
@@ -1371,7 +1525,9 @@ function renderHighscores() {
     const maxDragon = drRanked.length ? drRanked[0].score : 0;
     const maxGta = gRanked.length ? gRanked[0].score : 0;
     const maxTower = tRanked.length ? tRanked[0].score : 0;
-    const highestAllGames = Math.max(maxDungeon, maxUnderwater, maxXenon, maxDragon, maxGta, maxTower);
+    const maxPong = pRanked.length ? pRanked[0].score : 0;
+    const maxNfs = nRanked.length ? nRanked[0].score : 0;
+    const highestAllGames = Math.max(maxDungeon, maxUnderwater, maxXenon, maxDragon, maxGta, maxTower, maxPong, maxNfs);
     if (highestAllGames <= 0) return [];
 
     const byPlayer = new Map();
@@ -1391,6 +1547,8 @@ function renderHighscores() {
             dragon: 0,
             gta: 0,
             tower: 0,
+            pong: 0,
+            nfs: 0,
           };
           byPlayer.set(key, rec);
         }
@@ -1406,6 +1564,8 @@ function renderHighscores() {
     register(drRanked, "dragon");
     register(gRanked, "gta");
     register(tRanked, "tower");
+    register(pRanked, "pong");
+    register(nRanked, "nfs");
 
     const results = [];
     for (const rec of byPlayer.values()) {
@@ -1415,7 +1575,9 @@ function renderHighscores() {
       const nDr = maxDragon > 0 ? rec.dragon / maxDragon : 0;
       const nG = maxGta > 0 ? rec.gta / maxGta : 0;
       const nT = maxTower > 0 ? rec.tower / maxTower : 0;
-      const masterScore = Math.round((nD + nU + nX + nDr + nG + nT) * highestAllGames);
+      const nP = maxPong > 0 ? rec.pong / maxPong : 0;
+      const nN = maxNfs > 0 ? rec.nfs / maxNfs : 0;
+      const masterScore = Math.round((nD + nU + nX + nDr + nG + nT + nP + nN) * highestAllGames);
       if (masterScore <= 0) continue;
       results.push({
         name: rec.name,
@@ -1428,12 +1590,16 @@ function renderHighscores() {
         dragon: rec.dragon,
         gta: rec.gta,
         tower: rec.tower,
+        pong: rec.pong,
+        nfs: rec.nfs,
         pctD: Math.round(nD * 100),
         pctU: Math.round(nU * 100),
         pctX: Math.round(nX * 100),
         pctDr: Math.round(nDr * 100),
         pctG: Math.round(nG * 100),
         pctT: Math.round(nT * 100),
+        pctP: Math.round(nP * 100),
+        pctN: Math.round(nN * 100),
         highestAllGames,
       });
     }
@@ -1484,7 +1650,7 @@ function renderHighscores() {
       if (isSelf) {
         row.className = "highscore-self";
       }
-      row.title = `Dungeon: ${entry.dungeon} (${entry.pctD}%) · U-Boot: ${entry.underwater} (${entry.pctU}%) · Xenon: ${entry.xenon} (${entry.pctX}%) · Drache: ${entry.dragon} (${entry.pctDr}%) · Neon-City: ${entry.gta} (${entry.pctG}%) · Wortburg: ${entry.tower} (${entry.pctT}%) · Höchstwert: ${entry.highestAllGames}`;
+      row.title = `Dungeon: ${entry.dungeon} (${entry.pctD}%) · U-Boot: ${entry.underwater} (${entry.pctU}%) · Xenon: ${entry.xenon} (${entry.pctX}%) · Drache: ${entry.dragon} (${entry.pctDr}%) · Neon-City: ${entry.gta} (${entry.pctG}%) · Wortburg: ${entry.tower} (${entry.pctT}%) · Retro-Pong: ${entry.pong} (${entry.pctP}%) · Midnight 3D: ${entry.nfs} (${entry.pctN}%) · Höchstwert: ${entry.highestAllGames}`;
 
       const rowInner = document.createElement("div");
       rowInner.className = "highscore-master-row";
@@ -1494,7 +1660,7 @@ function renderHighscores() {
       nameText.textContent = isSelf ? `${entry.name} (Du)` : entry.name;
       const meta = document.createElement("small");
       meta.className = "highscore-master-meta";
-      meta.textContent = `D ${entry.pctD}% · U ${entry.pctU}% · X ${entry.pctX}% · Dr ${entry.pctDr}% · G ${entry.pctG}% · T ${entry.pctT}%`;
+      meta.textContent = `D ${entry.pctD}% · U ${entry.pctU}% · X ${entry.pctX}% · Dr ${entry.pctDr}% · G ${entry.pctG}% · T ${entry.pctT}% · P ${entry.pctP}% · N ${entry.pctN}%`;
       nameWrap.append(nameText, meta);
 
       const score = document.createElement("strong");
@@ -1511,7 +1677,9 @@ function renderHighscores() {
   const dragonEntries = isGlobal ? (cloudHighscores.dragon || []) : (appData.dragonHighscores || []);
   const gtaEntries = isGlobal ? (cloudHighscores.gta || []) : (appData.gtaHighscores || []);
   const towerEntries = isGlobal ? (cloudHighscores.tower || []) : (appData.towerHighscores || []);
-  renderMasterHighscoreRows(computeMasterHighscores(dungeonEntries, underwaterEntries, xenonEntries, dragonEntries, gtaEntries, towerEntries));
+  const pongEntries = isGlobal ? (cloudHighscores.pong || []) : (appData.pongHighscores || []);
+  const nfsEntries = isGlobal ? (cloudHighscores.nfs || []) : (appData.nfsHighscores || []);
+  renderMasterHighscoreRows(computeMasterHighscores(dungeonEntries, underwaterEntries, xenonEntries, dragonEntries, gtaEntries, towerEntries, pongEntries, nfsEntries));
   renderHighscoreRows(highscoreList, highscoreEmpty, dungeonEntries, "Noch keine Einträge. Starte deinen ersten Lauf!");
   renderHighscoreRows(underwaterHighscoreList, underwaterHighscoreEmpty, underwaterEntries, "Noch keine Einträge. Starte deine erste Tauchfahrt!");
   if (xenonHighscoreList && xenonHighscoreEmpty) {
@@ -1525,6 +1693,12 @@ function renderHighscores() {
   }
   if (towerHighscoreList && towerHighscoreEmpty) {
     renderHighscoreRows(towerHighscoreList, towerHighscoreEmpty, towerEntries, "Noch keine Einträge. Verteidige die Wortburg!");
+  }
+  if (pongHighscoreList && pongHighscoreEmpty) {
+    renderHighscoreRows(pongHighscoreList, pongHighscoreEmpty, pongEntries, "Noch keine Einträge. Starte dein erstes Retro-Match!");
+  }
+  if (nfsHighscoreList && nfsHighscoreEmpty) {
+    renderHighscoreRows(nfsHighscoreList, nfsHighscoreEmpty, nfsEntries, "Noch keine Einträge. Starte dein erstes 3D-Nachtrennen!");
   }
 }
 
@@ -2206,6 +2380,48 @@ function topTowerHighscore() {
   return localBest;
 }
 
+function savePongHighscore(name, score) {
+  submitCloudHighscore("pong", name, score);
+  if (!dataWritable || !name) return false;
+  const list = appData.pongHighscores || [];
+  const existing = list.find(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (existing && existing.score >= score) return true;
+  const pongHighscores = list.filter(entry => entry !== existing);
+  pongHighscores.push({ name, score, date: new Date().toISOString() });
+  return saveAppData({ ...appData, pongHighscores });
+}
+
+function topPongHighscore() {
+  const list = appData.pongHighscores || [];
+  const localBest = list.reduce((best, entry) => Math.max(best, entry.score), 0);
+  if (cloudUser) {
+    const ownCloud = (cloudHighscores.pong || []).find(entry => entry.ownerUid === cloudUser.uid);
+    if (ownCloud) return Math.max(localBest, ownCloud.score);
+  }
+  return localBest;
+}
+
+function saveNfsHighscore(name, score) {
+  submitCloudHighscore("nfs", name, score);
+  if (!dataWritable || !name) return false;
+  const list = appData.nfsHighscores || [];
+  const existing = list.find(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (existing && existing.score >= score) return true;
+  const nfsHighscores = list.filter(entry => entry !== existing);
+  nfsHighscores.push({ name, score, date: new Date().toISOString() });
+  return saveAppData({ ...appData, nfsHighscores });
+}
+
+function topNfsHighscore() {
+  const list = appData.nfsHighscores || [];
+  const localBest = list.reduce((best, entry) => Math.max(best, entry.score), 0);
+  if (cloudUser) {
+    const ownCloud = (cloudHighscores.nfs || []).find(entry => entry.ownerUid === cloudUser.uid);
+    if (ownCloud) return Math.max(localBest, ownCloud.score);
+  }
+  return localBest;
+}
+
 profileForm.addEventListener("submit", async event => {
   event.preventDefault();
   const name = nameInput.value.trim();
@@ -2274,6 +2490,7 @@ const WortweltenFullscreen = (() => {
       document.documentElement.style.setProperty("--app-vh", `${Math.round(vh)}px`);
     }
     document.body.classList.toggle("is-touch-device", isMobileDevice());
+    setFileBusy(lastFileBusy);
   }
 
   function nativeElement() {
@@ -2424,7 +2641,7 @@ window.WortweltenFullscreen = WortweltenFullscreen;
 startForm.addEventListener("submit", event => {
   event.preventDefault();
   const profile = profileForName(selectedName);
-  if (!dataWritable || !profile) return;
+  if (!dataWritable || !profile || !isGameViewportPlayable("dungeon")) return;
   const name = profile.name;
   const run = { name, index: 0, score: 0, correctCount: 0, lifeQuarters: 30, lastWordId: null };
   const profiles = appData.profiles.map(item => item === profile ? { ...item, run: null } : item);
@@ -2436,6 +2653,8 @@ startForm.addEventListener("submit", event => {
   if (dragonShell) dragonShell.hidden = true;
   if (gtaShell) gtaShell.hidden = true;
   if (towerShell) towerShell.hidden = true;
+  if (pongShell) pongShell.hidden = true;
+  if (nfsShell) nfsShell.hidden = true;
   gameShell.hidden = false;
   belowGame.hidden = false;
   window.scrollTo(0, 0);
@@ -2446,7 +2665,7 @@ startForm.addEventListener("submit", event => {
 
 startUnderwaterButton.addEventListener("click", () => {
   const profile = profileForName(selectedName);
-  if (!dataWritable || !profile || !window.UnderwaterGame) return;
+  if (!dataWritable || !profile || !window.UnderwaterGame || !isGameViewportPlayable("underwater")) return;
   const name = profile.name;
   if (!saveAppData({ ...appData, name })) return;
   WortweltenFullscreen.enterIfMobile(true);
@@ -2457,6 +2676,8 @@ startUnderwaterButton.addEventListener("click", () => {
   if (dragonShell) dragonShell.hidden = true;
   if (gtaShell) gtaShell.hidden = true;
   if (towerShell) towerShell.hidden = true;
+  if (pongShell) pongShell.hidden = true;
+  if (nfsShell) nfsShell.hidden = true;
   underwaterShell.hidden = false;
   window.scrollTo(0, 0);
   WortweltenFullscreen.syncViewport();
@@ -2466,7 +2687,7 @@ startUnderwaterButton.addEventListener("click", () => {
 if (startXenonButton) {
   startXenonButton.addEventListener("click", () => {
     const profile = profileForName(selectedName);
-    if (!dataWritable || !profile || !window.XenonGame) return;
+    if (!dataWritable || !profile || !window.XenonGame || !isGameViewportPlayable("xenon")) return;
     const name = profile.name;
     if (!saveAppData({ ...appData, name })) return;
     WortweltenFullscreen.enterIfMobile("portrait");
@@ -2477,6 +2698,8 @@ if (startXenonButton) {
     if (dragonShell) dragonShell.hidden = true;
     if (gtaShell) gtaShell.hidden = true;
     if (towerShell) towerShell.hidden = true;
+    if (pongShell) pongShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = true;
     if (xenonShell) xenonShell.hidden = false;
     window.scrollTo(0, 0);
     WortweltenFullscreen.syncViewport();
@@ -2487,10 +2710,10 @@ if (startXenonButton) {
 if (startDragonButton) {
   startDragonButton.addEventListener("click", () => {
     const profile = profileForName(selectedName);
-    if (!dataWritable || !profile || !window.DragonGame) return;
+    if (!dataWritable || !profile || !window.DragonGame || !isGameViewportPlayable("dragon")) return;
     const name = profile.name;
     if (!saveAppData({ ...appData, name })) return;
-    WortweltenFullscreen.enterIfMobile(true);
+    WortweltenFullscreen.enterIfMobile(false);
     startScreen.hidden = true;
     gameShell.hidden = true;
     belowGame.hidden = true;
@@ -2498,6 +2721,8 @@ if (startDragonButton) {
     if (xenonShell) xenonShell.hidden = true;
     if (gtaShell) gtaShell.hidden = true;
     if (towerShell) towerShell.hidden = true;
+    if (pongShell) pongShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = true;
     if (dragonShell) dragonShell.hidden = false;
     window.scrollTo(0, 0);
     WortweltenFullscreen.syncViewport();
@@ -2508,10 +2733,10 @@ if (startDragonButton) {
 if (startGtaButton) {
   startGtaButton.addEventListener("click", () => {
     const profile = profileForName(selectedName);
-    if (!dataWritable || !profile || !window.GtaGame) return;
+    if (!dataWritable || !profile || !window.GtaGame || !isGameViewportPlayable("gta")) return;
     const name = profile.name;
     if (!saveAppData({ ...appData, name })) return;
-    WortweltenFullscreen.enterIfMobile(true);
+    WortweltenFullscreen.enterIfMobile(false);
     startScreen.hidden = true;
     gameShell.hidden = true;
     belowGame.hidden = true;
@@ -2519,6 +2744,8 @@ if (startGtaButton) {
     if (xenonShell) xenonShell.hidden = true;
     if (dragonShell) dragonShell.hidden = true;
     if (towerShell) towerShell.hidden = true;
+    if (pongShell) pongShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = true;
     if (gtaShell) gtaShell.hidden = false;
     window.scrollTo(0, 0);
     WortweltenFullscreen.syncViewport();
@@ -2529,7 +2756,7 @@ if (startGtaButton) {
 if (startTowerButton) {
   startTowerButton.addEventListener("click", () => {
     const profile = profileForName(selectedName);
-    if (!dataWritable || !profile || !window.TowerGame) return;
+    if (!dataWritable || !profile || !window.TowerGame || !isGameViewportPlayable("tower")) return;
     const name = profile.name;
     if (!saveAppData({ ...appData, name })) return;
     WortweltenFullscreen.enterIfMobile(true);
@@ -2540,6 +2767,8 @@ if (startTowerButton) {
     if (xenonShell) xenonShell.hidden = true;
     if (dragonShell) dragonShell.hidden = true;
     if (gtaShell) gtaShell.hidden = true;
+    if (pongShell) pongShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = true;
     if (towerShell) towerShell.hidden = false;
     window.scrollTo(0, 0);
     WortweltenFullscreen.syncViewport();
@@ -2547,8 +2776,54 @@ if (startTowerButton) {
   });
 }
 
+if (startPongButton) {
+  startPongButton.addEventListener("click", () => {
+    const profile = profileForName(selectedName);
+    if (!dataWritable || !profile || !window.PongGame || !isGameViewportPlayable("pong")) return;
+    const name = profile.name;
+    if (!saveAppData({ ...appData, name })) return;
+    WortweltenFullscreen.enterIfMobile(false);
+    startScreen.hidden = true;
+    gameShell.hidden = true;
+    belowGame.hidden = true;
+    underwaterShell.hidden = true;
+    if (xenonShell) xenonShell.hidden = true;
+    if (dragonShell) dragonShell.hidden = true;
+    if (gtaShell) gtaShell.hidden = true;
+    if (towerShell) towerShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = true;
+    if (pongShell) pongShell.hidden = false;
+    window.scrollTo(0, 0);
+    WortweltenFullscreen.syncViewport();
+    window.PongGame.open(name);
+  });
+}
+
+if (startNfsButton) {
+  startNfsButton.addEventListener("click", () => {
+    const profile = profileForName(selectedName);
+    if (!dataWritable || !profile || !window.NfsGame || !isGameViewportPlayable("nfs")) return;
+    const name = profile.name;
+    if (!saveAppData({ ...appData, name })) return;
+    WortweltenFullscreen.enterIfMobile(false);
+    startScreen.hidden = true;
+    gameShell.hidden = true;
+    belowGame.hidden = true;
+    underwaterShell.hidden = true;
+    if (xenonShell) xenonShell.hidden = true;
+    if (dragonShell) dragonShell.hidden = true;
+    if (gtaShell) gtaShell.hidden = true;
+    if (towerShell) towerShell.hidden = true;
+    if (pongShell) pongShell.hidden = true;
+    if (nfsShell) nfsShell.hidden = false;
+    window.scrollTo(0, 0);
+    WortweltenFullscreen.syncViewport();
+    window.NfsGame.open(name);
+  });
+}
+
 function showMenu() {
-  document.body.classList.remove("playing", "uw-playing", "xn-playing", "dr-playing", "gta-playing", "td-playing");
+  document.body.classList.remove("playing", "uw-playing", "xn-playing", "dr-playing", "gta-playing", "td-playing", "pg-playing", "nfs-playing");
   WortweltenFullscreen.exit();
   updateOrientation();
   startScreen.hidden = false;
@@ -2559,6 +2834,8 @@ function showMenu() {
   if (dragonShell) dragonShell.hidden = true;
   if (gtaShell) gtaShell.hidden = true;
   if (towerShell) towerShell.hidden = true;
+  if (pongShell) pongShell.hidden = true;
+  if (nfsShell) nfsShell.hidden = true;
   renderMenu();
   profileSelect.focus();
 }
@@ -2584,6 +2861,12 @@ if (brandLink) {
     } else if (towerShell && !towerShell.hidden && window.TowerGame && typeof window.TowerGame.close === "function") {
       event.preventDefault();
       window.TowerGame.close();
+    } else if (pongShell && !pongShell.hidden && window.PongGame && typeof window.PongGame.close === "function") {
+      event.preventDefault();
+      window.PongGame.close();
+    } else if (nfsShell && !nfsShell.hidden && window.NfsGame && typeof window.NfsGame.close === "function") {
+      event.preventDefault();
+      window.NfsGame.close();
     }
   });
 }

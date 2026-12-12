@@ -7,20 +7,22 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Wortwelten – 6 Englisch-Abenteuer</title>
-  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit sechs Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo und Wortburg Defense.">
-  <meta property="og:title" content="Wortwelten – 6 Englisch-Abenteuer">
-  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit sechs Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo und Wortburg Defense.">
+  <title>Wortwelten – 8 Englisch-Abenteuer</title>
+  <meta name="description" content="Gemeinsamer Englisch-Vokabeltrainer mit acht Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo, Wortburg Defense, Retro-Pong und Midnight Turbo 3D.">
+  <meta property="og:title" content="Wortwelten – 8 Englisch-Abenteuer">
+  <meta property="og:description" content="Gemeinsamer Englisch-Vokabeltrainer mit acht Spielen: Der versunkene Dungeon, Franzos Unterwasserabenteuer, Xenon-Sektor, Drachenfeuer, Neon-City Turbo, Wortburg Defense, Retro-Pong und Midnight Turbo 3D.">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261208-12">
+  <link rel="stylesheet" href="style.css?v=20261212-16">
   <script type="module" src="/src/firebase-highscores.ts"></script>
   <script type="module" src="/src/dragon2d.ts"></script>
   <script type="module" src="/src/gta2game.ts"></script>
   <script type="module" src="/src/towerdefense.ts"></script>
-  <script src="menu.js?v=20261208-12" defer></script>
+  <script type="module" src="/src/pong.ts"></script>
+  <script type="module" src="/src/nfs3d.ts"></script>
+  <script src="menu.js?v=20261212-16" defer></script>
   <script src="audio.js?v=20261205-10" defer></script>
   <script src="game.js?v=20261205-10" defer></script>
   <script src="boss.js?v=20261205-10" defer></script>
@@ -43,9 +45,9 @@
     <section class="start-screen" id="start-screen" aria-label="Startseite">
       <div class="hub-hero">
         <div class="hub-intro">
-          <p class="overline">Gemeinsamer Vokabeltrainer · Sechs Spielwelten</p>
-          <h1>Englisch lernen durch sechs Abenteuer.</h1>
-          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, ins U-Boot, in den Xenon-Sektor, als Drache, durch Neon-City im Top-Down-Racer oder verteidige die Wortburg.</p>
+          <p class="overline">Gemeinsamer Vokabeltrainer · Acht Spielwelten</p>
+          <h1>Englisch lernen durch acht Abenteuer.</h1>
+          <p class="hero-copy">Wähle dein Spielerprofil, übe mit einem gemeinsamen Wortschatz und starte in den versunkenen Dungeon, ins U-Boot, in den Xenon-Sektor, als Drache, durch Neon-City, verteidige die Wortburg, spiele Retro-Pong oder rase in Midnight Turbo 3D.</p>
         </div>
         <div class="profile-hub" id="profile-hub">
           <form id="start-form" class="start-form">
@@ -62,7 +64,7 @@
             </div>
           </form>
           <p id="profile-status" class="form-status" role="status" aria-live="polite"></p>
-          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle sechs Spiele synchronisiert.</small>
+          <small class="local-note">Profile, eigene Vokabeln (mit Eintragedatum), Lernstatistiken und Highscores werden automatisch online über alle acht Spiele synchronisiert.</small>
         </div>
       </div>
 
@@ -76,7 +78,8 @@
             <h2>Der versunkene Dungeon</h2>
             <p>Laufe durch zwölf fremde Welten, wähle auf Brücken die richtige Übersetzung und besiege die Wächter im Bosskampf.</p>
             <div class="portal-actions">
-              <button id="start-button" type="submit" form="start-form" class="portal-btn portal-btn-dungeon">Dungeon starten</button>
+              <button id="start-button" type="submit" form="start-form" class="portal-btn portal-btn-dungeon" aria-describedby="viewport-note-dungeon">Dungeon starten</button>
+              <p id="viewport-note-dungeon" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -90,7 +93,8 @@
             <h2>Franzos Unterwasserabenteuer</h2>
             <p>Steuere das U-Boot durch tiefe Höhlen, sammle den Fisch mit der richtigen Vokabel für Punkte &amp; Atemluft ein und räume Hindernisse mit Torpedos aus dem Weg.</p>
             <div class="portal-actions">
-              <button id="start-underwater-button" type="button" class="portal-btn portal-btn-underwater">U-Boot starten</button>
+              <button id="start-underwater-button" type="button" class="portal-btn portal-btn-underwater" aria-describedby="viewport-note-underwater">U-Boot starten</button>
+              <p id="viewport-note-underwater" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -104,7 +108,8 @@
             <h2>Xenon-Sektor</h2>
             <p>Kämpfe dich von unten nach oben durch Alien-Sektoren, sammle richtige Vokabelkapseln für Bonuswaffen &amp; Leben ein, besiege Endgegner und rüste dein Schiff im Shop auf.</p>
             <div class="portal-actions">
-              <button id="start-xenon-button" type="button" class="portal-btn portal-btn-xenon">Raumschiff starten</button>
+              <button id="start-xenon-button" type="button" class="portal-btn portal-btn-xenon" aria-describedby="viewport-note-xenon">Raumschiff starten</button>
+              <p id="viewport-note-xenon" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -118,7 +123,8 @@
             <h2>Drachenfeuer</h2>
             <p>Fliege als feuerspeiender Drache durch die Lüfte, triff Zeppeline und Himmelsritter mit der richtigen Übersetzung, weiche den Feuerbällen des Endgegners aus und rüste deinen Drachen auf.</p>
             <div class="portal-actions">
-              <button id="start-dragon-button" type="button" class="portal-btn portal-btn-dragon">Drachen starten</button>
+              <button id="start-dragon-button" type="button" class="portal-btn portal-btn-dragon" aria-describedby="viewport-note-dragon">Drachen starten</button>
+              <p id="viewport-note-dragon" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -132,7 +138,8 @@
             <h2>Neon-City Turbo</h2>
             <p>Rase und drifte im GTA-2-Stil durch eine lebendige Neon-Metropole, fahre in die leuchtende Drop-Zone mit der richtigen Übersetzung und hänge bei Fehlern die Polizei ab.</p>
             <div class="portal-actions">
-              <button id="start-gta-button" type="button" class="portal-btn portal-btn-gta">Stadtfahrt starten</button>
+              <button id="start-gta-button" type="button" class="portal-btn portal-btn-gta" aria-describedby="viewport-note-gta">Stadtfahrt starten</button>
+              <p id="viewport-note-gta" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -146,7 +153,38 @@
             <h2>Wortburg Defense</h2>
             <p>Löse laufend Vokabeln in der Vokabel-Schmiede für Gold, Mana und Turm-Overdrive, baue und verbessere Bogen-, Eis-, Kanonen- und Runentürme und verteidige die Burg.</p>
             <div class="portal-actions">
-              <button id="start-tower-button" type="button" class="portal-btn portal-btn-tower">Burg verteidigen</button>
+              <button id="start-tower-button" type="button" class="portal-btn portal-btn-tower" aria-describedby="viewport-note-tower">Burg verteidigen</button>
+              <p id="viewport-note-tower" class="portal-viewport-note" hidden></p>
+            </div>
+          </div>
+        </article>
+
+        <article class="portal-card portal-card-pong">
+          <div class="portal-media portal-media-pong">
+            <img src="./src/assets/images/portal_retro_pong_1796824873755.jpg" alt="Ein klassischer 1970er CRT-Arcade-Monitor mit leuchtend grünem und bernsteinfarbenem Retro-Pong-Match" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">Retro-CRT Arcade · Vokabel-Tore &amp; Power-Smash · Maus, W/S &amp; Touch</p>
+            <h2>Retro-Pong</h2>
+            <p>Schlage den Pixel-Ball am CPU-Schläger vorbei in das leuchtende Vokabel-Tor mit der richtigen Übersetzung, lade Power-Smashes auf und sammle Retro-Extras.</p>
+            <div class="portal-actions">
+              <button id="start-pong-button" type="button" class="portal-btn portal-btn-pong" aria-describedby="viewport-note-pong">Retro-Pong starten</button>
+              <p id="viewport-note-pong" class="portal-viewport-note" hidden></p>
+            </div>
+          </div>
+        </article>
+
+        <article class="portal-card portal-card-nfs">
+          <div class="portal-media portal-media-nfs">
+            <img src="./src/assets/images/portal_nfs_racing_1796828018679.jpg" alt="Ein kobaltblauer Straßenrennwagen mit blauer Unterbodenbeleuchtung und roten Rücklichtern rast nachts über einen regen-nassen Neon-Highway" referrerpolicy="no-referrer">
+          </div>
+          <div class="portal-body">
+            <p class="portal-meta">3D-Straßenrennen · Need-for-Speed-Stil &amp; Nitro · A/D, Pfeile, 1–3 &amp; Touch</p>
+            <h2>Midnight Turbo 3D</h2>
+            <p>Rase im nächtlichen Street-Racer über den regen-nassen 3D-Highway, steuere durch die richtige Vokabel-Spur, sammle Near-Miss-Boni und zünde den Nitro-Boost.</p>
+            <div class="portal-actions">
+              <button id="start-nfs-button" type="button" class="portal-btn portal-btn-nfs" aria-describedby="viewport-note-nfs">3D-Rennen starten</button>
+              <p id="viewport-note-nfs" class="portal-viewport-note" hidden></p>
             </div>
           </div>
         </article>
@@ -207,6 +245,16 @@
             <ol id="tower-highscore-list" class="highscores"></ol>
             <p id="tower-highscore-empty" class="empty-note">Noch keine Einträge. Verteidige die Wortburg!</p>
           </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Retro-Pong</h3>
+            <ol id="pong-highscore-list" class="highscores"></ol>
+            <p id="pong-highscore-empty" class="empty-note">Noch keine Einträge. Starte dein erstes Retro-Match!</p>
+          </div>
+          <div class="highscore-block highscore-block-divider">
+            <h3 class="highscore-group-heading">Midnight Turbo 3D</h3>
+            <ol id="nfs-highscore-list" class="highscores"></ol>
+            <p id="nfs-highscore-empty" class="empty-note">Noch keine Einträge. Starte dein erstes 3D-Nachtrennen!</p>
+          </div>
         </section>
 
         <section class="panel vocabulary-panel" id="vocab-section">
@@ -222,7 +270,7 @@
           </div>
 
           <div id="vocab-learning-pane">
-            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle sechs Spiele synchronisiert.</p>
+            <p class="panel-copy">Der Basiswortschatz sowie alle eigenen Vokabeln, Eintragedaten und Lernstatistiken deines Profils werden automatisch online über alle acht Spiele synchronisiert.</p>
             <p id="stats-profile" class="panel-copy stats-profile-line" aria-live="polite"></p>
             <fieldset id="word-editor">
               <form id="word-form" class="word-add">
@@ -771,8 +819,8 @@
             <div class="dr-hud-cluster dr-hud-left">
               <span class="dr-hud-chip" id="td-hud-wave">WELLE 1</span>
               <span class="dr-hud-hearts" id="td-hud-lives">🏰 10/10</span>
-              <span class="dr-hud-gold" id="td-hud-gold">🪙 140</span>
-              <span class="td-hud-mana" id="td-hud-mana">✨ 35/100</span>
+              <span class="dr-hud-gold" id="td-hud-gold">🪙 150</span>
+              <span class="td-hud-mana" id="td-hud-mana">✨ 40/100</span>
             </div>
             <div class="dr-hud-cluster dr-hud-right">
               <button type="button" class="td-next-wave-btn" id="td-next-wave-btn" hidden>▶ Nächste Welle (+15🪙)</button>
@@ -789,13 +837,13 @@
 
         <div class="dr-screen" id="td-start">
           <div class="dr-card td-card">
-            <p class="dr-eyebrow td-eyebrow">TOWER DEFENSE · VOKABEL-SCHMIEDE</p>
+            <p class="dr-eyebrow td-eyebrow">BELAGERUNGS-DEFENSE · VOKABEL-SCHMIEDE</p>
             <h1>WORTBURG DEFENSE</h1>
-            <p class="dr-lead">Beschütze die Wortburg vor Goblins, Wölfen, Rittern, Ogern und Boss-Drachen! Jede richtige Übersetzung in der <strong>Vokabel-Schmiede</strong> bringt dir Gold, Mana und bei Serien einen mächtigen Turm-Overdrive.</p>
-            <p class="dr-hint"><strong>Klicke auf einen Bauplatz</strong> zum Bauen oder Verbessern · <strong>Tasten 1–4</strong> beantworten Vokabeln blitzschnell · <strong>Q / W / E</strong> wirken Burgzauber · <strong>R</strong> Vorlesen.</p>
+            <p class="dr-lead">Halte die Festung gegen anstürmende Orks, Schattenwölfe, Todesritter, zweiköpfige Oger und Rote Drachen! Jede richtige Übersetzung in der <strong>Vokabel-Schmiede</strong> schmiedet Gold, Mana und bei Serien einen feurigen Turm-Overdrive.</p>
+            <p class="dr-hint"><strong>Klicke auf einen Bauplatz</strong> für Wachturm, Eisturm, Kanonenturm oder Magierturm · <strong>Tasten 1–4</strong> lösen Vokabeln blitzschnell · <strong>Q / W / E</strong> wirken Kriegszauber · <strong>R</strong> Vorlesen.</p>
             <p class="dr-best" id="td-best-line"></p>
             <div class="dr-screen-actions">
-              <button type="button" class="dr-btn td-btn-primary" id="td-start-btn">VERTEIDIGUNG STARTEN</button>
+              <button type="button" class="dr-btn td-btn-primary" id="td-start-btn">IN DIE SCHLACHT</button>
               <button type="button" class="dr-btn dr-btn-secondary" id="td-start-back">Zur Startseite</button>
             </div>
           </div>
@@ -846,7 +894,7 @@
         <div class="td-toolbar">
           <div class="td-tower-picker" aria-label="Türme bauen">
             <button type="button" class="td-tower-btn is-selected" data-td-tower="archer">
-              <strong>🏹 Bogenturm</strong>
+              <strong>🏹 Wachturm</strong>
               <span>50 🪙 · Schnell</span>
             </button>
             <button type="button" class="td-tower-btn" data-td-tower="frost">
@@ -854,11 +902,11 @@
               <span>75 🪙 · Verlangsamt</span>
             </button>
             <button type="button" class="td-tower-btn" data-td-tower="cannon">
-              <strong>💣 Kanone</strong>
-              <span>100 🪙 · Flächenschaden</span>
+              <strong>💣 Kanonenturm</strong>
+              <span>100 🪙 · Bombardement</span>
             </button>
             <button type="button" class="td-tower-btn" data-td-tower="rune">
-              <strong>⚡ Runenturm</strong>
+              <strong>⚡ Magierturm</strong>
               <span>130 🪙 · Kettenblitz</span>
             </button>
           </div>
@@ -878,13 +926,225 @@
             </button>
             <button type="button" class="td-spell-btn td-spell-ice" id="td-spell-ice">
               <strong>❄ Eissturm</strong>
-              <span>[W] · 35 Mana</span>
+              <span>[W] · 45 Mana</span>
             </button>
             <button type="button" class="td-spell-btn td-spell-heal" id="td-spell-heal">
               <strong>🛡 Reparieren</strong>
-              <span>[E] · 50 Mana</span>
+              <span>[E] · 60 Mana</span>
             </button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pg-shell" id="pong-shell" aria-label="Retro-Pong" hidden>
+      <div class="dr-topbar pg-topbar">
+        <button type="button" class="dr-util-btn" id="pg-back-btn">← Startseite</button>
+        <span class="dr-player-meta" id="pg-player-label"></span>
+        <div class="dr-top-actions">
+          <button type="button" class="dr-util-btn" id="pg-voice-btn" aria-pressed="true">🗣 Stimme: An</button>
+          <button type="button" class="dr-util-btn" id="pg-mute-btn" aria-pressed="false">🔊 Ton</button>
+          <button type="button" class="dr-util-btn" id="pg-pause-btn">⏸ Pause</button>
+          <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+        </div>
+      </div>
+
+      <div id="pg-stage">
+        <canvas id="pg-canvas" width="960" height="540" class="dr-canvas-mount" tabindex="-1" aria-label="Retro-Pong Spielfeld"></canvas>
+
+        <div id="pg-hud" class="dr-hud" hidden>
+          <div class="dr-hud-top pg-hud-top">
+            <div class="dr-hud-cluster dr-hud-left">
+              <span class="dr-hud-chip pg-hud-chip" id="pg-hud-level">LVL 1</span>
+              <span class="dr-hud-hearts" id="pg-hud-lives">♥ 5/5</span>
+              <span class="pg-hud-combo" id="pg-hud-combo">COMBO 0×</span>
+            </div>
+            <button type="button" class="pg-prompt-btn" id="pg-prompt-btn" title="Klicken zum Vorlesen (Taste R)">
+              <span class="pg-prompt-dir" id="pg-prompt-dir">DE → EN</span>
+              <strong id="pg-prompt-word">der Mond</strong>
+            </button>
+            <div class="dr-hud-cluster dr-hud-right">
+              <strong class="dr-hud-score pg-hud-score" id="pg-hud-score">0</strong>
+            </div>
+          </div>
+          <div class="dr-wave-banner pg-banner" id="pg-banner" hidden></div>
+          <div class="dr-feedback" id="pg-feedback" hidden></div>
+          <div class="dr-pause-veil" id="pg-pause-veil" hidden>
+            <strong>PAUSE</strong>
+            <span>Drücke P oder Pause zum Weiterspielen</span>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="pg-start">
+          <div class="dr-card pg-card">
+            <p class="dr-eyebrow pg-eyebrow">1972 CRT ARCADE · VOKABEL-PONG</p>
+            <h1>RETRO-PONG</h1>
+            <p class="dr-lead">Spiele klassisches Retro-Pong auf dem Phosphor-Monitor! Ziele mit deinem Schläger am CPU-Gegner vorbei genau auf das <strong>Vokabel-Tor mit der richtigen Übersetzung</strong>.</p>
+            <p class="dr-hint"><strong>Maus / Touch</strong> oder <strong>W / S / ↑ / ↓</strong> Schläger bewegen · <strong>Leertaste / Shift</strong> Power-Smash durchbricht den CPU-Schläger · <strong>R</strong> Vorlesen · <strong>P</strong> Pause.</p>
+            <p class="dr-best" id="pg-best-line"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn pg-btn-primary" id="pg-start-btn">MATCH STARTEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="pg-start-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="pg-lastchance" hidden>
+          <div class="dr-card pg-card">
+            <p class="dr-eyebrow pg-eyebrow">LETZTE CHANCE</p>
+            <h2>Matchball-Rettung!</h2>
+            <p class="dr-lc-progress" id="pg-lc-progress">Rettungswort 1 von 3</p>
+            <p class="dr-q" id="pg-lc-word">der Mond</p>
+            <form class="dr-lc-form" id="pg-lc-form" novalidate>
+              <input type="text" class="dr-typing-input" id="pg-lc-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn pg-btn-primary">Prüfen</button>
+            </form>
+            <p class="dr-hint" id="pg-lc-hint">Drei richtige Übersetzungen schenken dir +3 Leben für das Retro-Comeback!</p>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="pg-over" hidden>
+          <div class="dr-card pg-card">
+            <p class="dr-eyebrow pg-eyebrow">GAME OVER</p>
+            <h2>Starkes Retro-Match!</h2>
+            <p class="dr-stats" id="pg-over-stats"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn pg-btn-primary" id="pg-retry-btn">NOCHMAL SPIELEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="pg-over-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-below">
+        <div class="pg-smash-panel">
+          <div class="dr-mana-head pg-smash-head">
+            <span>POWER-SMASH [SPACE]</span>
+            <strong id="pg-smash-val">BEREIT [SPACE]</strong>
+          </div>
+          <div class="dr-mana-track pg-smash-track">
+            <div class="pg-smash-fill is-ready" id="pg-smash-fill" style="width: 100%"></div>
+          </div>
+          <p class="pg-power-status" id="pg-power-status">Ziele mit Ober-/Unterkante auf das richtige Vokabel-Tor · [SPACE] Power-Smash · [R] Vorlesen</p>
+        </div>
+        <div class="pg-touch-pad" aria-label="Pong Steuerung">
+          <button type="button" class="pg-ctrl-btn" data-pg-ctrl="up" aria-label="Schläger hoch">▲ HOCH</button>
+          <button type="button" class="pg-ctrl-btn" data-pg-ctrl="down" aria-label="Schläger runter">▼ RUNTER</button>
+          <button type="button" class="pg-ctrl-btn pg-ctrl-smash" data-pg-ctrl="smash" aria-label="Power-Smash">⚡ SMASH</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="nfs-shell" id="nfs-shell" aria-label="Midnight Turbo 3D" hidden>
+      <div class="dr-topbar nfs-topbar">
+        <button type="button" class="dr-util-btn" id="nfs-back-btn">← Startseite</button>
+        <span class="dr-player-meta" id="nfs-player-label"></span>
+        <div class="dr-top-actions">
+          <button type="button" class="dr-util-btn" id="nfs-cam-btn">📷 Verfolger</button>
+          <button type="button" class="dr-util-btn" id="nfs-voice-btn" aria-pressed="true">🗣 Stimme: An</button>
+          <button type="button" class="dr-util-btn" id="nfs-mute-btn" aria-pressed="false">🔊 Motor</button>
+          <button type="button" class="dr-util-btn" id="nfs-pause-btn">⏸ Pause</button>
+          <button type="button" class="dr-util-btn" data-fullscreen-toggle aria-pressed="false">⛶ Vollbild</button>
+        </div>
+      </div>
+
+      <div id="nfs-stage">
+        <div id="nfs-canvas-mount" class="nfs-canvas-mount" aria-label="Midnight Turbo 3D Rennstrecke"></div>
+
+        <div id="nfs-hud" class="dr-hud" hidden>
+          <div class="dr-hud-top nfs-hud-top">
+            <div class="dr-hud-cluster dr-hud-left">
+              <span class="dr-hud-chip nfs-hud-chip" id="nfs-hud-stage">STG 1 · 0/5</span>
+              <span class="dr-hud-hearts nfs-hud-lives" id="nfs-hud-lives">♥ 5/5</span>
+              <span class="nfs-hud-combo" id="nfs-hud-combo">BAYVIEW MIDNIGHT</span>
+            </div>
+            <button type="button" class="nfs-prompt-btn" id="nfs-prompt-btn" title="Klicken zum Vorlesen (Taste R)">
+              <span class="nfs-prompt-dir" id="nfs-prompt-dir">DE → EN</span>
+              <strong id="nfs-prompt-word">die Nacht</strong>
+            </button>
+            <div class="dr-hud-cluster dr-hud-right">
+              <span class="nfs-hud-speed" id="nfs-hud-speed">182 KM/H</span>
+              <strong class="dr-hud-score nfs-hud-score" id="nfs-hud-score">0</strong>
+            </div>
+          </div>
+          <div class="dr-wave-banner nfs-banner" id="nfs-banner" hidden></div>
+          <div class="dr-feedback" id="nfs-feedback" hidden></div>
+          <div class="dr-pause-veil" id="nfs-pause-veil" hidden>
+            <strong>PAUSE</strong>
+            <span>Drücke P oder Pause zum Weiterfahren</span>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="nfs-start">
+          <div class="dr-card nfs-card">
+            <p class="dr-eyebrow nfs-eyebrow">3D STREET RACING · NEED-FOR-SPEED-STIL</p>
+            <h1>MIDNIGHT TURBO 3D</h1>
+            <p class="dr-lead">Rase im kobaltblauen Street-Racer über den nächtlichen Neon-Highway! Steuere unter der Autobahnbrücke genau in die <strong>Spur mit der richtigen Übersetzung</strong>, weiche dem Verkehr aus und zünde den Nitro-Boost.</p>
+            <p class="dr-hint"><strong>A / D oder ← / →</strong> Lenken · <strong>1 / 2 / 3</strong> Direkt-Spur · <strong>W / S</strong> Gas &amp; Bremse · <strong>Leertaste / Shift</strong> Nitro-Boost (rammt Verkehr weg!) · <strong>C</strong> Kamera · <strong>R</strong> Vorlesen.</p>
+            <p class="dr-best" id="nfs-best-line"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn nfs-btn-primary" id="nfs-start-btn">RENNEN STARTEN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="nfs-start-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="nfs-lastchance" hidden>
+          <div class="dr-card nfs-card">
+            <p class="dr-eyebrow nfs-eyebrow">LETZTE CHANCE</p>
+            <h2>Not-Boxenstopp!</h2>
+            <p class="dr-lc-progress" id="nfs-lc-progress">Boxenstopp-Wort 1 von 3</p>
+            <p class="dr-q" id="nfs-lc-word">die Nacht</p>
+            <form class="dr-lc-form" id="nfs-lc-form" novalidate>
+              <input type="text" class="dr-typing-input" id="nfs-lc-input" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Englische Übersetzung …" aria-label="Englische Übersetzung eingeben">
+              <button type="submit" class="dr-btn nfs-btn-primary">Prüfen</button>
+            </form>
+            <p class="dr-hint" id="nfs-lc-hint">Übersetze 3 Wörter ins Englische für einen sofortigen Boxenstopp (+3 ♥)!</p>
+          </div>
+        </div>
+
+        <div class="dr-screen" id="nfs-over" hidden>
+          <div class="dr-card nfs-card">
+            <p class="dr-eyebrow nfs-eyebrow">RENNEN BEENDET</p>
+            <h2>Starkes Nachtrennen!</h2>
+            <p class="dr-stats" id="nfs-over-stats"></p>
+            <div class="dr-screen-actions">
+              <button type="button" class="dr-btn nfs-btn-primary" id="nfs-retry-btn">NOCHMAL FAHREN</button>
+              <button type="button" class="dr-btn dr-btn-secondary" id="nfs-over-back">Zur Startseite</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nfs-below">
+        <div class="nfs-dash-panel">
+          <div class="nfs-gauges-row">
+            <div class="nfs-gauge-block">
+              <div class="dr-mana-head nfs-nitro-head">
+                <span>NITRO-BOOST [SPACE]</span>
+                <strong id="nfs-nitro-val">70% [SPACE]</strong>
+              </div>
+              <div class="dr-mana-track nfs-nitro-track">
+                <div class="nfs-nitro-fill is-ready" id="nfs-nitro-fill" style="width: 70%"></div>
+              </div>
+            </div>
+            <div class="nfs-rpm-block">
+              <div class="dr-mana-head nfs-rpm-head">
+                <span>DREHZAHL</span>
+                <strong id="nfs-gear-val">G3</strong>
+              </div>
+              <div class="dr-mana-track nfs-rpm-track">
+                <div class="nfs-rpm-fill" id="nfs-rpm-fill" style="width: 55%"></div>
+              </div>
+            </div>
+          </div>
+          <p class="nfs-status-line" id="nfs-status-line">[A/D] oder [←/→] Lenken · [1/2/3] Spur · [SPACE] Nitro-Boost · [S] Bremse · [C] Kamera</p>
+        </div>
+        <div class="nfs-touch-pad" aria-label="3D Rennspiel Steuerung">
+          <button type="button" class="nfs-ctrl-btn" data-nfs-ctrl="left" aria-label="Links lenken">◀ LINKS</button>
+          <button type="button" class="nfs-ctrl-btn" data-nfs-ctrl="right" aria-label="Rechts lenken">RECHTS ▶</button>
+          <button type="button" class="nfs-ctrl-btn nfs-ctrl-brake" data-nfs-ctrl="brake" aria-label="Bremsen">▼ BREMSE</button>
+          <button type="button" class="nfs-ctrl-btn nfs-ctrl-nitro" data-nfs-ctrl="nitro" aria-label="Nitro-Boost">⚡ NITRO</button>
         </div>
       </div>
     </section>
@@ -936,7 +1196,7 @@
     </div>
     <footer class="site-footer">
       <span>Wortwelten · Gemeinsamer Englisch-Vokabeltrainer</span>
-      <span>Dungeon · U-Boot · Xenon-Sektor · Drachenfeuer · Neon-City Turbo · Wortburg Defense</span>
+      <span>Dungeon · U-Boot · Xenon-Sektor · Drachenfeuer · Neon-City Turbo · Wortburg Defense · Retro-Pong · Midnight Turbo 3D</span>
     </footer>
   </main>
 </body>

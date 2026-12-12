@@ -20,7 +20,7 @@
         },
         "game": {
           "type": "string",
-          "enum": ["dungeon", "underwater", "xenon", "dragon", "gta", "tower"],
+          "enum": ["dungeon", "underwater", "xenon", "dragon", "gta", "tower", "pong", "nfs"],
           "description": "Game identifier for the score entry"
         },
         "score": {

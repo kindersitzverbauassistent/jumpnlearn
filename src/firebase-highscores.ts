@@ -28,7 +28,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-export type GameMode = 'dungeon' | 'underwater' | 'xenon' | 'dragon' | 'gta' | 'tower';
+export type GameMode = 'dungeon' | 'underwater' | 'xenon' | 'dragon' | 'gta' | 'tower' | 'pong' | 'nfs';
 
 export interface CloudHighscoreEntry {
   id: string;
@@ -217,9 +217,11 @@ type HighscoreBuckets = {
   dragon: CloudHighscoreEntry[];
   gta: CloudHighscoreEntry[];
   tower: CloudHighscoreEntry[];
+  pong: CloudHighscoreEntry[];
+  nfs: CloudHighscoreEntry[];
 };
 
-const ALL_GAME_MODES: readonly GameMode[] = ['dungeon', 'underwater', 'xenon', 'dragon', 'gta', 'tower'];
+const ALL_GAME_MODES: readonly GameMode[] = ['dungeon', 'underwater', 'xenon', 'dragon', 'gta', 'tower', 'pong', 'nfs'];
 
 let cachedHighscores: HighscoreBuckets = {
   dungeon: [],
@@ -228,6 +230,8 @@ let cachedHighscores: HighscoreBuckets = {
   dragon: [],
   gta: [],
   tower: [],
+  pong: [],
+  nfs: [],
 };
 let rawCloudHighscores: HighscoreBuckets = {
   dungeon: [],
@@ -236,6 +240,8 @@ let rawCloudHighscores: HighscoreBuckets = {
   dragon: [],
   gta: [],
   tower: [],
+  pong: [],
+  nfs: [],
 };
 
 function canonicalHighscoreId(game: GameMode, playerName: string): string {
@@ -446,6 +452,8 @@ const cloudHighscoresApi: CloudHighscoresApi = {
             dragon: [],
             gta: [],
             tower: [],
+            pong: [],
+            nfs: [],
           };
 
           snapshot.forEach((docSnap) => {
@@ -456,7 +464,9 @@ const cloudHighscoresApi: CloudHighscoresApi = {
               data.game === 'xenon' ||
               data.game === 'dragon' ||
               data.game === 'gta' ||
-              data.game === 'tower'
+              data.game === 'tower' ||
+              data.game === 'pong' ||
+              data.game === 'nfs'
                 ? data.game
                 : null;
             if (!game || typeof data.playerName !== 'string' || typeof data.score !== 'number') return;
@@ -481,6 +491,8 @@ const cloudHighscoresApi: CloudHighscoresApi = {
             dragon: deduplicateHighscores(buckets.dragon).slice(0, 20),
             gta: deduplicateHighscores(buckets.gta).slice(0, 20),
             tower: deduplicateHighscores(buckets.tower).slice(0, 20),
+            pong: deduplicateHighscores(buckets.pong).slice(0, 20),
+            nfs: deduplicateHighscores(buckets.nfs).slice(0, 20),
           };
           onData(cachedHighscores);
         },
