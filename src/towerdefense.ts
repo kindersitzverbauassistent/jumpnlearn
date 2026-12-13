@@ -59,15 +59,18 @@ interface TowerConfig {
   desc: string;
 }
 
+const MAX_TOWER_LEVEL = 5;
+const UPGRADE_COST_MULT = [1.05, 1.65, 2.55, 3.85];
+
 const TOWER_DEFS: Record<TowerType, TowerConfig> = {
   archer: {
     type: 'archer',
     name: 'Wachturm',
     icon: '🏹',
-    cost: 50,
+    cost: 65,
     range: 168,
-    damage: 19,
-    fireRate: 1.6,
+    damage: 18,
+    fireRate: 1.55,
     color: '#2563eb',
     accent: '#fef08a',
     desc: 'Schnelle Kriegspfeile · Hohe Reichweite',
@@ -76,43 +79,43 @@ const TOWER_DEFS: Record<TowerType, TowerConfig> = {
     type: 'frost',
     name: 'Eisturm',
     icon: '❄',
-    cost: 75,
+    cost: 95,
     range: 146,
-    damage: 15,
-    fireRate: 1.18,
+    damage: 14,
+    fireRate: 1.15,
     color: '#0284c7',
     accent: '#bae6fd',
-    desc: 'Eissplitter verlangsamen um 48%',
+    desc: 'Verlangsamt & stoppt Oger-Heilung',
   },
   cannon: {
     type: 'cannon',
     name: 'Kanonenturm',
     icon: '💣',
-    cost: 100,
-    range: 158,
-    damage: 46,
-    fireRate: 0.64,
+    cost: 135,
+    range: 156,
+    damage: 44,
+    fireRate: 0.62,
     color: '#b45309',
     accent: '#fdba74',
-    desc: 'Belagerungsmörser · Bombastischer Flächenschaden',
+    desc: 'Belagerungsmörser · Durchbricht Rüstung',
   },
   rune: {
     type: 'rune',
     name: 'Magierturm',
     icon: '⚡',
-    cost: 130,
+    cost: 175,
     range: 172,
-    damage: 30,
-    fireRate: 1.06,
+    damage: 29,
+    fireRate: 1.02,
     color: '#6d28d9',
     accent: '#ddd6fe',
-    desc: 'Arkaner Kettenblitz trifft bis zu 3 Gegner',
+    desc: 'Kettenblitz · Ignoriert Rüstung (3 Ziele)',
   },
 };
 
-const SPELL_COST_FIRE = 40;
-const SPELL_COST_ICE = 45;
-const SPELL_COST_HEAL = 60;
+const SPELL_COST_FIRE = 45;
+const SPELL_COST_ICE = 50;
+const SPELL_COST_HEAL = 65;
 
 // Winding Warcraft II Dirt Road from Horde Dark Portal (Left) to Alliance Keep (Right)
 const PATH_POINTS: Array<{ x: number; y: number }> = [
@@ -145,11 +148,12 @@ interface PlacedTower {
   type: TowerType;
   x: number;
   y: number;
-  level: number; // 1..3
+  level: number; // 1..5
   cooldown: number;
   angle: number;
   fireFlash: number;
   recoil: number;
+  stunTimer: number;
   totalSpent: number;
 }
 
@@ -167,6 +171,9 @@ interface TdEnemy {
   progress: number;
   hp: number;
   maxHp: number;
+  armor: number; // 0..0.6 physical resistance vs archer arrows
+  regenRate: number; // fraction of maxHp per sec when not slowed/frozen
+  abilityCooldown: number;
   speed: number;
   radius: number;
   rewardGold: number;
@@ -1230,14 +1237,32 @@ function drawWarcraftTower(
     ctx.stroke();
   }
 
+  // Stunned by Red Dragon Fireball overlay!
+  if (t.stunTimer > 0) {
+    const pulse = 0.55 + Math.sin(time * 14) * 0.35;
+    ctx.strokeStyle = `rgba(248, 113, 113, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -6, 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fecaca';
+    ctx.strokeStyle = '#450a0a';
+    ctx.lineWidth = 2.4;
+    ctx.font = '800 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeText('BETÄUBT', 0, -34);
+    ctx.fillText('BETÄUBT', 0, -34);
+  }
+
   // Warcraft II Gold Rank Chevrons / Stars at base
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = t.level >= 4 ? '#fde047' : '#facc15';
   ctx.strokeStyle = '#1c1917';
   ctx.lineWidth = 2.5;
   ctx.font = '800 10px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const stars = '★'.repeat(t.level);
+  const stars = t.level <= 3 ? '★'.repeat(t.level) : `★${t.level}`;
   ctx.strokeText(stars, 0, 15);
   ctx.fillText(stars, 0, 15);
 
@@ -1587,6 +1612,16 @@ function drawWarcraftEnemy(ctx: CanvasRenderingContext2D, e: TdEnemy, time: numb
   ctx.fillStyle = pct > 0.55 ? '#22c55e' : pct > 0.25 ? '#eab308' : '#ef4444';
   ctx.fillRect(-bw * 0.5, barY, bw * pct, 5);
 
+  // Subtle trait pips beside healthbar (Armor shield on Knights, Regen cross on Ogres)
+  if (e.armor > 0) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(bw * 0.5 + 3, barY - 1, 5, 7);
+  } else if (e.regenRate > 0 && e.slowTimer <= 0 && e.freezeTimer <= 0) {
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(bw * 0.5 + 4, barY, 3, 5);
+    ctx.fillRect(bw * 0.5 + 3, barY + 1, 5, 3);
+  }
+
   ctx.restore();
 }
 
@@ -1672,8 +1707,8 @@ function initTowerDefense() {
   let playerName = 'Spieler';
 
   let score = 0;
-  let gold = 150;
-  let mana = 40;
+  let gold = 110;
+  let mana = 35;
   const maxMana = 100;
   let lives = 10;
   const maxLives = 10;
@@ -2096,8 +2131,8 @@ function initTowerDefense() {
         overdriveTimer > 0
           ? `⚡ ÜBERLADUNG! SERIE ×${quizCombo}`
           : quizCombo >= 2
-          ? `SERIE ×${quizCombo} (+${Math.min(28, (quizCombo - 1) * 4)} EXTRA GOLD)`
-          : 'Richtig = +32 Gold & +22 Mana';
+          ? `SERIE ×${quizCombo} (+${Math.min(14, (quizCombo - 1) * 2)} EXTRA GOLD)`
+          : 'Richtig = +18 Gold · +16 Mana · Überladung';
     }
     elQuizBtns.forEach((btn, idx) => {
       if (!btn) return;
@@ -2125,26 +2160,37 @@ function initTowerDefense() {
       totalCorrect++;
       quizCombo++;
       if (quizCombo > bestCombo) bestCombo = quizCombo;
-      const bonusGold = Math.min(28, (quizCombo - 1) * 4);
-      const earnedGold = 32 + bonusGold;
+      const bonusGold = Math.min(14, (quizCombo - 1) * 2);
+      const earnedGold = 18 + bonusGold;
       const earnedScore = 45 + quizCombo * 12;
       gold += earnedGold;
       score += earnedScore;
-      mana = Math.min(maxMana, mana + 22);
-      overdriveTimer = 3.5;
+      mana = Math.min(maxMana, mana + 16);
+      overdriveTimer = 3.2;
 
-      if (clickedBtn) clickedBtn.classList.add('is-correct');
-      if (askGermanToEnglish) speakEnglish(word.english);
-      audio.answerGood();
-      showFeedback(`✓ Richtig! +${earnedGold} Gold · +22 Mana · Türme überladen!`, 'good', 1300);
-
+      let cleansedCount = 0;
       for (const t of towers) {
+        if (t.stunTimer > 0) {
+          t.stunTimer = 0;
+          cleansedCount++;
+        }
         spawnParticles(t.x, t.y - 10, 8, ['#fde047', '#38bdf8', '#ffffff'], {
           maxSpd: 110,
           kind: 'spark',
           life: 0.45,
         });
       }
+
+      if (clickedBtn) clickedBtn.classList.add('is-correct');
+      if (askGermanToEnglish) speakEnglish(word.english);
+      audio.answerGood();
+      showFeedback(
+        cleansedCount > 0
+          ? `✓ Richtig! +${earnedGold} Gold · Türme befreit & überladen!`
+          : `✓ Richtig! +${earnedGold} Gold · +16 Mana · Türme überladen!`,
+        'good',
+        1300
+      );
 
       quizLockTimer = 0.34;
       window.setTimeout(() => {
@@ -2157,7 +2203,7 @@ function initTowerDefense() {
     } else {
       totalWrong++;
       quizCombo = 0;
-      enemySurgeTimer = 2.4;
+      enemySurgeTimer = 3.0;
       if (clickedBtn) clickedBtn.classList.add('is-wrong');
       const rightIdx = currentChoices.findIndex((c) => c.isCorrect);
       if (rightIdx >= 0 && elQuizBtns[rightIdx]) {
@@ -2165,7 +2211,7 @@ function initTowerDefense() {
       }
       audio.answerBad();
       const rightLabel = askGermanToEnglish ? word.english : word.german;
-      showFeedback(`✕ Falsch! Richtig: „${rightLabel}“ · Horde stürmt kurz schneller!`, 'bad', 1650);
+      showFeedback(`✕ Falsch! Richtig: „${rightLabel}“ · Horde stürmt schneller!`, 'bad', 1650);
 
       quizLockTimer = 1.15;
       window.setTimeout(() => {
@@ -2183,63 +2229,82 @@ function initTowerDefense() {
   function queueWave(waveNum: number) {
     wave = waveNum;
     const list: EnemyKind[] = [];
-    const baseCount = 6 + waveNum * 2;
+    const baseCount = Math.min(46, 7 + waveNum * 3);
     for (let i = 0; i < baseCount; i++) {
-      if (waveNum >= 4 && i % 5 === 4) list.push('ogre');
-      else if (waveNum >= 3 && i % 4 === 2) list.push('knight');
+      if (waveNum >= 7 && i % 6 === 5) list.push('ogre');
+      else if (waveNum >= 4 && i % 5 === 4) list.push('ogre');
+      else if (waveNum >= 3 && i % 3 === 2) list.push('knight');
       else if (waveNum >= 2 && i % 3 === 1) list.push('wolf');
       else list.push('goblin');
     }
+    if (waveNum >= 7 && waveNum % 3 !== 0) {
+      list.push('ogre', 'knight');
+    }
     if (waveNum % 3 === 0) {
-      list.push('boss');
+      const dragonCount = 1 + Math.floor((waveNum - 3) / 6);
+      for (let d = 0; d < dragonCount; d++) {
+        list.push('boss');
+        if (waveNum >= 6) list.push('knight');
+      }
     }
     spawnQueue = list;
-    spawnTimer = 0.4;
+    spawnTimer = 0.38;
     waveIntermission = 0;
+    const dragonCount = waveNum % 3 === 0 ? 1 + Math.floor((waveNum - 3) / 6) : 0;
     showBanner(
-      waveNum % 3 === 0
+      dragonCount > 1
+        ? `⚔️ WELLE ${waveNum} · ${dragonCount} ROTE DRACHEN IM ANFLUG!`
+        : dragonCount === 1
         ? `⚔️ WELLE ${waveNum} · ROTER DRACHE IM ANFLUG!`
+        : waveNum >= 6
+        ? `⚔️ WELLE ${waveNum} · ELITE-HORDE GREIFT AN!`
         : `⚔️ WELLE ${waveNum} · DIE HORDE RÜCKT AN!`,
-      1750
+      1800
     );
     updateHud();
   }
 
   function spawnEnemy(kind: EnemyKind) {
-    const scale = 1 + (wave - 1) * 0.24;
-    let hp = 44 * scale;
-    let spd = 62 + wave * 3.4;
+    // Exponential late-wave scaling so defenses stay challenged well past Wave 10+
+    const scale = Math.pow(1.23, wave - 1) * (1 + Math.max(0, wave - 5) * 0.08);
+    let hp = 52 * scale;
+    let spd = Math.min(135, 64 + wave * 3.8);
     let rad = 14;
-    let rewardGold = 12;
+    let rewardGold = 7;
     let rewardScore = 30;
     let castleDmg = 1;
+    let armor = 0;
+    let regenRate = 0;
 
     if (kind === 'wolf') {
-      hp = 32 * scale;
-      spd = 104 + wave * 4;
+      hp = 38 * scale;
+      spd = Math.min(195, 112 + wave * 4.6);
       rad = 13;
-      rewardGold = 14;
+      rewardGold = 8;
       rewardScore = 38;
     } else if (kind === 'knight') {
-      hp = 92 * scale;
-      spd = 52 + wave * 2.5;
+      hp = 118 * scale;
+      spd = Math.min(115, 55 + wave * 2.8);
       rad = 16;
-      rewardGold = 20;
-      rewardScore = 55;
+      rewardGold = 13;
+      rewardScore = 58;
+      armor = Math.min(0.55, 0.4 + Math.max(0, wave - 4) * 0.015);
     } else if (kind === 'ogre') {
-      hp = 172 * scale;
-      spd = 42 + wave * 2;
+      hp = 230 * scale;
+      spd = Math.min(96, 44 + wave * 2.3);
       rad = 20;
-      rewardGold = 32;
-      rewardScore = 90;
+      rewardGold = 22;
+      rewardScore = 95;
       castleDmg = 2;
+      regenRate = 0.024;
     } else if (kind === 'boss') {
-      hp = 400 * scale;
-      spd = 38 + wave * 1.8;
+      hp = 560 * scale;
+      spd = Math.min(86, 41 + wave * 2.0);
       rad = 26;
-      rewardGold = 95;
-      rewardScore = 280;
+      rewardGold = 60;
+      rewardScore = 300;
       castleDmg = 3;
+      armor = 0.22;
     }
 
     enemies.push({
@@ -2254,6 +2319,9 @@ function initTowerDefense() {
       progress: 0,
       hp: Math.round(hp),
       maxHp: Math.round(hp),
+      armor,
+      regenRate,
+      abilityCooldown: kind === 'boss' ? 3.2 : 0,
       speed: spd,
       radius: rad,
       rewardGold,
@@ -2269,12 +2337,14 @@ function initTowerDefense() {
   /* ---------- Tower Placement, Upgrade & Selling ---------- */
   function towerStats(t: PlacedTower) {
     const def = TOWER_DEFS[t.type];
-    const lvlMult = 1 + (t.level - 1) * 0.55;
+    const lvlMult = 1 + (t.level - 1) * 0.48;
+    const overdriveDmg = overdriveTimer > 0 ? 1.18 : 1;
+    const mult = UPGRADE_COST_MULT[Math.min(UPGRADE_COST_MULT.length - 1, Math.max(0, t.level - 1))];
     return {
-      range: def.range + (t.level - 1) * 20,
-      damage: Math.round(def.damage * lvlMult),
-      fireRate: def.fireRate * (1 + (t.level - 1) * 0.22) * (overdriveTimer > 0 ? 1.35 : 1),
-      upgradeCost: Math.round(def.cost * (t.level === 1 ? 0.9 : 1.45)),
+      range: def.range + (t.level - 1) * 16,
+      damage: Math.round(def.damage * lvlMult * overdriveDmg),
+      fireRate: def.fireRate * (1 + (t.level - 1) * 0.16) * (overdriveTimer > 0 ? 1.42 : 1),
+      upgradeCost: Math.round(def.cost * mult),
     };
   }
 
@@ -2306,6 +2376,7 @@ function initTowerDefense() {
       angle: 0,
       fireFlash: 0,
       recoil: 0,
+      stunTimer: 0,
       totalSpent: def.cost,
     });
     selectedPadId = padId;
@@ -2324,7 +2395,7 @@ function initTowerDefense() {
   function upgradeSelectedTower() {
     if (selectedPadId === null || phase !== 'playing' || paused) return;
     const t = towers.find((tw) => tw.padId === selectedPadId);
-    if (!t || t.level >= 3) return;
+    if (!t || t.level >= MAX_TOWER_LEVEL) return;
     const stats = towerStats(t);
     if (gold < stats.upgradeCost) {
       showFeedback(`Du brauchst ${stats.upgradeCost} Gold zum Verbessern!`, 'bad', 1400);
@@ -2369,7 +2440,7 @@ function initTowerDefense() {
     if (phase !== 'playing' || paused || mana < SPELL_COST_FIRE || enemies.length === 0) return;
     mana -= SPELL_COST_FIRE;
     audio.spell();
-    const dmg = 64 + wave * 14;
+    const dmg = Math.round((68 + wave * 16) * Math.pow(1.13, Math.max(0, wave - 4)));
     // Launch staggered streaking Warcraft II flaming meteors targeting enemies + surrounding clusters!
     const targets = enemies.slice(0, 7);
     targets.forEach((e, idx) => {
@@ -2515,8 +2586,8 @@ function initTowerDefense() {
     loadVocab();
     recentIds = [];
     score = 0;
-    gold = 150;
-    mana = 40;
+    gold = 110;
+    mana = 35;
     lives = maxLives;
     wave = 1;
     totalCorrect = 0;
@@ -2614,10 +2685,10 @@ function initTowerDefense() {
       if (selTower) {
         const def = TOWER_DEFS[selTower.type];
         const st = towerStats(selTower);
-        elSelectedInfo.textContent = `${def.icon} ${def.name} (Stufe ${selTower.level}/3 · Schaden ${st.damage})`;
+        elSelectedInfo.textContent = `${def.icon} ${def.name} (Stufe ${selTower.level}/${MAX_TOWER_LEVEL} · Schaden ${st.damage})`;
         elUpgradeBtn.hidden = false;
         elSellBtn.hidden = false;
-        if (selTower.level >= 3) {
+        if (selTower.level >= MAX_TOWER_LEVEL) {
           elUpgradeBtn.disabled = true;
           elUpgradeBtn.textContent = 'MAXIMAL';
         } else {
@@ -2642,8 +2713,8 @@ function initTowerDefense() {
         overdriveTimer > 0
           ? `⚡ ÜBERLADUNG! SERIE ×${quizCombo}`
           : quizCombo >= 2
-          ? `SERIE ×${quizCombo} (+${Math.min(28, (quizCombo - 1) * 4)} EXTRA GOLD)`
-          : 'Richtig = +32 Gold & +22 Mana';
+          ? `SERIE ×${quizCombo} (+${Math.min(14, (quizCombo - 1) * 2)} EXTRA GOLD)`
+          : 'Richtig = +18 Gold · +16 Mana · Überladung';
     }
   }
 
@@ -2666,14 +2737,14 @@ function initTowerDefense() {
       if (spawnTimer <= 0) {
         const nextKind = spawnQueue.shift()!;
         spawnEnemy(nextKind);
-        spawnTimer = Math.max(0.45, 1.05 - wave * 0.045);
+        spawnTimer = Math.max(0.26, 0.96 - wave * 0.055);
       }
     } else if (enemies.length === 0) {
       if (waveIntermission <= 0) {
-        waveIntermission = 4.5;
-        const waveBonus = 40 + wave * 12;
+        waveIntermission = 4.2;
+        const waveBonus = 25 + wave * 8;
         gold += waveBonus;
-        score += 120 + wave * 35;
+        score += 120 + wave * 40;
         audio.waveClear();
         showBanner(`✓ WELLE ${wave} ABGEWEHRT! +${waveBonus} GOLD`, 1700);
         updateHud();
@@ -2726,8 +2797,38 @@ function initTowerDefense() {
       }
 
       if (e.freezeTimer <= 0) {
-        const slowFactor = e.slowTimer > 0 ? 0.52 : 1;
-        const surgeFactor = enemySurgeTimer > 0 ? 1.38 : 1;
+        // Ogre regeneration unless chilled by Frost!
+        if (e.regenRate > 0 && e.slowTimer <= 0 && e.hp < e.maxHp) {
+          e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.regenRate * dt);
+        }
+
+        // Red Dragon Boss breathes fire to stun nearest active tower!
+        if (e.kind === 'boss') {
+          e.abilityCooldown -= dt;
+          if (e.abilityCooldown <= 0) {
+            let nearestTower: PlacedTower | null = null;
+            let nearestDist = 230;
+            for (const tw of towers) {
+              if (tw.stunTimer > 0) continue;
+              const d = Math.hypot(tw.x - e.x, tw.y - e.y);
+              if (d < nearestDist) {
+                nearestDist = d;
+                nearestTower = tw;
+              }
+            }
+            if (nearestTower) {
+              e.abilityCooldown = Math.max(3.1, 4.6 - wave * 0.08);
+              nearestTower.stunTimer = 2.8;
+              triggerBombasticExplosion(nearestTower.x, nearestTower.y - 6, 'cannon', 0.8);
+              addFloat(nearestTower.x, nearestTower.y - 34, '🔥 TURM BETÄUBT!', '#fca5a5');
+            } else {
+              e.abilityCooldown = 1.0;
+            }
+          }
+        }
+
+        const slowFactor = e.slowTimer > 0 ? (e.kind === 'wolf' ? 0.64 : 0.52) : 1;
+        const surgeFactor = enemySurgeTimer > 0 ? 1.42 : 1;
         const step = e.speed * slowFactor * surgeFactor * dt;
 
         const targetPt = PATH_POINTS[e.pathIndex + 1];
@@ -2773,6 +2874,10 @@ function initTowerDefense() {
     for (const t of towers) {
       if (t.fireFlash > 0) t.fireFlash = Math.max(0, t.fireFlash - dt);
       if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 5.2);
+      if (t.stunTimer > 0) {
+        t.stunTimer = Math.max(0, t.stunTimer - dt);
+        continue;
+      }
       if (t.cooldown > 0) {
         t.cooldown -= dt;
         continue;
@@ -2984,7 +3089,12 @@ function initTowerDefense() {
               ? target
               : enemies.find((e) => Math.hypot(e.x - p.tx, e.y - p.ty) <= e.radius + 20);
           if (hitEnemy) {
-            hitEnemy.hp -= p.damage;
+            // Heavy plate armor reduces Archer arrow damage; Frost/Cannon/Mage pierce armor!
+            const finalDmg =
+              p.type === 'archer' && hitEnemy.armor > 0
+                ? Math.max(3, Math.round(p.damage * (1 - hitEnemy.armor)))
+                : p.damage;
+            hitEnemy.hp -= finalDmg;
             hitEnemy.hitFlash = 0.2;
             if (p.type === 'frost') {
               hitEnemy.slowTimer = Math.max(hitEnemy.slowTimer, 3.0);

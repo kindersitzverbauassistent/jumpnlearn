@@ -32,7 +32,7 @@ const ROAD_HALF_WIDTH = 7.1;
 const PLAYER_CLAMP_X = 5.25;
 const MAX_LIVES = 5;
 const WORDS_PER_STAGE = 5;
-const GANTRY_SPAWN_Z = -188;
+const GANTRY_SPAWN_Z = -196;
 const TRAFFIC_POOL_SIZE = 7;
 const SPARK_POOL_SIZE = 90;
 const RAIN_COUNT = 160;
@@ -549,64 +549,61 @@ function drawGantrySignCanvas(
   const w = canvas.width;
   const h = canvas.height;
 
-  // High-contrast LED highway matrix backing
+  // Maximum-contrast LED motorway matrix backing
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
   if (state === 'correct') {
-    bgGrad.addColorStop(0, '#053b27');
-    bgGrad.addColorStop(1, '#021f15');
+    bgGrad.addColorStop(0, '#064e3b');
+    bgGrad.addColorStop(1, '#022c22');
   } else if (state === 'wrong') {
-    bgGrad.addColorStop(0, '#4a0b17');
-    bgGrad.addColorStop(1, '#26050b');
+    bgGrad.addColorStop(0, '#5f0d1e');
+    bgGrad.addColorStop(1, '#2d060e');
   } else {
-    bgGrad.addColorStop(0, '#09162e');
-    bgGrad.addColorStop(1, '#040b18');
+    bgGrad.addColorStop(0, '#071530');
+    bgGrad.addColorStop(1, '#030a18');
   }
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle LED dot-grid lines
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-  for (let y = 8; y < h; y += 10) {
-    ctx.fillRect(10, y, w - 20, 2);
-  }
-
   const borderColor =
     state === 'correct' ? '#4ade80' : state === 'wrong' ? '#fb7185' : '#38bdf8';
-  const badgeBg =
-    state === 'correct' ? '#22c55e' : state === 'wrong' ? '#f43f5e' : '#0ea5e9';
+  const headerBg =
+    state === 'correct' ? '#16a34a' : state === 'wrong' ? '#e11d48' : '#0284c7';
 
-  // Glowing frame
-  ctx.lineWidth = 10;
+  // Crisp glowing outer border (thick so it reads clearly from 190m)
+  ctx.lineWidth = 20;
   ctx.strokeStyle = borderColor;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
+  ctx.strokeRect(10, 10, w - 20, h - 20);
 
-  // Inner accent bevel
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.strokeRect(18, 18, w - 36, h - 36);
+  // Top lane header band
+  const headerH = 92;
+  ctx.fillStyle = headerBg;
+  ctx.fillRect(20, 20, w - 40, headerH);
 
-  // Top lane number badge
-  ctx.fillStyle = badgeBg;
-  ctx.fillRect(26, 24, 128, 36);
-  ctx.fillStyle = '#03101e';
-  ctx.font = '700 22px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
+  // High-contrast lane label + key hint
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 50px "JetBrains Mono", system-ui, monospace';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`SPUR ${laneIndex + 1}`, 90, 43);
+  ctx.fillText(`SPUR ${laneIndex + 1}`, 48, 20 + headerH * 0.52);
 
-  // Downward lane chevron indicator on right
-  ctx.fillStyle = borderColor;
-  ctx.font = '700 26px "JetBrains Mono", monospace';
-  ctx.fillText('▼ ▼', w - 76, 43);
+  // Bold downward directional chevrons on right of header
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 50px "JetBrains Mono", system-ui, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('▼ ▼', w - 46, 20 + headerH * 0.52);
 
-  // Auto-sized crisp bold vocabulary text
+  // Auto-sized, ultra-bold vocabulary text filling the main billboard area
   const clean = text.trim();
-  const maxWidth = w - 64;
-  let fontSize = 54;
-  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const maxWidth = w - 92;
+  const bodyTop = 20 + headerH + 14;
+  const bodyBottom = h - 54;
+  const bodyHeight = bodyBottom - bodyTop;
+  let fontSize = 154;
+
+  const fontSpec = (size: number) => `900 ${size}px "Plus Jakarta Sans", system-ui, sans-serif`;
 
   const wrapLines = (size: number): string[] => {
-    ctx.font = `700 ${size}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = fontSpec(size);
     if (ctx.measureText(clean).width <= maxWidth) return [clean];
     const words = clean.split(/\s+/);
     const lines: string[] = [];
@@ -625,28 +622,50 @@ function drawGantrySignCanvas(
   };
 
   let lines = wrapLines(fontSize);
-  while (fontSize > 26 && (lines.length > 2 || lines.some(l => ctx.measureText(l).width > maxWidth))) {
-    fontSize -= 4;
+  while (
+    fontSize > 62 &&
+    (lines.length > 2 ||
+      lines.some(l => ctx.measureText(l).width > maxWidth) ||
+      lines.length * fontSize * 1.12 > bodyHeight)
+  ) {
+    fontSize -= 6;
     lines = wrapLines(fontSize);
   }
   if (lines.length > 2) {
-    lines = [lines[0], lines.slice(1).join(' ').slice(0, 26) + '…'];
+    lines = [lines[0], lines.slice(1).join(' ')];
+    while (fontSize > 52 && ctx.measureText(lines[1]).width > maxWidth) {
+      fontSize -= 4;
+      ctx.font = fontSpec(fontSize);
+    }
   }
 
-  ctx.fillStyle = '#ffffff';
-  ctx.shadowColor = borderColor;
-  ctx.shadowBlur = 14;
+  ctx.font = fontSpec(fontSize);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const centerY = 148;
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  ctx.lineWidth = Math.max(10, Math.round(fontSize * 0.12));
+  ctx.strokeStyle = '#020617';
+  ctx.fillStyle = state === 'correct' ? '#dcfce7' : state === 'wrong' ? '#ffe4e6' : '#ffffff';
+
+  const centerY = (bodyTop + bodyBottom) * 0.5;
   if (lines.length === 1) {
+    ctx.strokeText(lines[0], w / 2, centerY);
     ctx.fillText(lines[0], w / 2, centerY);
   } else {
-    const lineGap = fontSize * 1.15;
-    ctx.fillText(lines[0], w / 2, centerY - lineGap * 0.5);
-    ctx.fillText(lines[1], w / 2, centerY + lineGap * 0.5);
+    const lineGap = fontSize * 1.1;
+    const y0 = centerY - lineGap * 0.5;
+    const y1 = centerY + lineGap * 0.5;
+    ctx.strokeText(lines[0], w / 2, y0);
+    ctx.fillText(lines[0], w / 2, y0);
+    ctx.strokeText(lines[1], w / 2, y1);
+    ctx.fillText(lines[1], w / 2, y1);
   }
-  ctx.shadowBlur = 0;
+
+  // Bottom neon directional pointer bar right above the lane
+  ctx.fillStyle = borderColor;
+  ctx.font = '900 34px "JetBrains Mono", system-ui, monospace';
+  ctx.fillText('▼   ▼   ▼', w / 2, h - 34);
 }
 
 /* ---------- Composite Multi-Part 3D Models ---------- */
@@ -1144,6 +1163,7 @@ function buildTrafficVehicle(
 /* ---------- 3-Lane Overhead Vocabulary Highway Gantry ---------- */
 interface VocabGantry {
   root: THREE.Group;
+  signsGroup: THREE.Group;
   signCanvases: HTMLCanvasElement[];
   signTextures: THREE.CanvasTexture[];
   laneMats: THREE.MeshBasicMaterial[];
@@ -1162,36 +1182,46 @@ function buildVocabGantry(maxAniso: number): VocabGantry {
     metalness: 0.72,
     roughness: 0.35,
   });
-  const neonTrimMat = new THREE.MeshStandardMaterial({
+  const neonTrimMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 2.2,
+    fog: false,
+    toneMapped: false,
   });
 
-  // Left & Right heavy highway truss pillars
-  const pillarGeo = new THREE.BoxGeometry(0.62, 6.9, 0.62);
+  // Wide heavy highway truss pillars outside road barriers
+  const pillarGeo = new THREE.BoxGeometry(0.75, 9.6, 0.75);
   const pilL = new THREE.Mesh(pillarGeo, trussMat);
-  pilL.position.set(-7.9, 3.45, 0);
+  pilL.position.set(-9.1, 4.8, 0);
   const pilR = pilL.clone();
-  pilR.position.x = 7.9;
+  pilR.position.x = 9.1;
   root.add(pilL, pilR);
 
   // Top horizontal steel truss beam
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.65, 0.65), trussMat);
-  beam.position.set(0, 6.65, 0);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.72, 0.72), trussMat);
+  beam.position.set(0, 9.25, 0);
   root.add(beam);
 
   // Glowing top cyan neon bar across the whole gantry
-  const topNeon = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.12, 0.14), neonTrimMat);
-  topNeon.position.set(0, 6.26, 0.34);
+  const topNeon = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.16, 0.16), neonTrimMat);
+  topNeon.position.set(0, 8.82, 0.36);
   root.add(topNeon);
 
-  // Lane divider neon drop-bars so each lane portal is unmistakably distinct
+  // Glowing lane divider drop-bars along the road portal opening
   for (const dx of [-2.1, 2.1]) {
-    const div = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.6, 0.1), neonTrimMat);
-    div.position.set(dx, 4.7, 0.1);
+    const div = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.6, 0.11), neonTrimMat);
+    div.position.set(dx, 1.85, 0.05);
     root.add(div);
   }
+
+  // Dedicated billboard rack anchored at bottom-center (y = 3.75) so distance readability
+  // scaling grows upward & outward smoothly without ever obstructing lane clearance
+  const signsGroup = new THREE.Group();
+  signsGroup.position.set(0, 3.75, 0);
+  root.add(signsGroup);
+
+  const SIGN_X = [-5.55, 0, 5.55] as const;
+  const SIGN_W = 5.25;
+  const SIGN_H = 3.25;
 
   const signCanvases: HTMLCanvasElement[] = [];
   const signTextures: THREE.CanvasTexture[] = [];
@@ -1199,37 +1229,45 @@ function buildVocabGantry(maxAniso: number): VocabGantry {
 
   for (let i = 0; i < 3; i++) {
     const lx = LANE_X[i];
+    const sx = SIGN_X[i];
 
-    // Sign backing frame
-    const backing = new THREE.Mesh(new THREE.BoxGeometry(3.85, 1.92, 0.22), trussMat);
-    backing.position.set(lx, 4.68, 0.14);
-    root.add(backing);
+    // Heavy sign backing frame
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(SIGN_W + 0.22, SIGN_H + 0.22, 0.26), trussMat);
+    backing.position.set(sx, SIGN_H * 0.5 + 0.15, 0.14);
+    signsGroup.add(backing);
 
-    // High-res LED CanvasTexture sign face
+    // High-res 1024x512 LED CanvasTexture sign face — fog-free & non-tonemapped for razor-sharp distance legibility
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
+    canvas.width = 1024;
+    canvas.height = 512;
     drawGantrySignCanvas(canvas, i, '...', 'normal');
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = maxAniso;
 
-    const signMat = new THREE.MeshBasicMaterial({ map: tex });
-    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.72, 1.82), signMat);
-    signMesh.position.set(lx, 4.68, 0.27);
-    root.add(signMesh);
+    const signMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      fog: false,
+      toneMapped: false,
+    });
+    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(SIGN_W, SIGN_H), signMat);
+    signMesh.position.set(sx, SIGN_H * 0.5 + 0.15, 0.29);
+    signsGroup.add(signMesh);
 
     // Glowing holographic road lane mat right under the portal
     const laneMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      fog: false,
     });
-    const roadStrip = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.2), laneMat);
+    const roadStrip = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 7.2), laneMat);
     roadStrip.rotation.x = -Math.PI / 2;
-    roadStrip.position.set(lx, 0.032, 0.5);
+    roadStrip.position.set(lx, 0.032, 0.6);
     root.add(roadStrip);
 
     signCanvases.push(canvas);
@@ -1239,6 +1277,7 @@ function buildVocabGantry(maxAniso: number): VocabGantry {
 
   return {
     root,
+    signsGroup,
     signCanvases,
     signTextures,
     laneMats,
@@ -2342,6 +2381,9 @@ class MidnightTurbo3D {
     this.gantry.choices = choices;
     this.gantry.resolved = false;
     this.gantry.root.position.set(0, 0, spawnZ);
+    const initDist = Math.max(0, -spawnZ);
+    const initScale = 1 + Math.min(1, Math.max(0, (initDist - 28) / 140)) * 0.65;
+    this.gantry.signsGroup.scale.set(initScale, initScale, 1);
 
     for (let i = 0; i < 3; i++) {
       drawGantrySignCanvas(this.gantry.signCanvases[i], i, choices[i], 'normal');
@@ -2697,11 +2739,18 @@ class MidnightTurbo3D {
     if (!this.gantry) return;
     this.gantry.root.position.z += this.speed * dt;
 
+    // Distance-adaptive readability scale: boost sign size up to 1.65x when far down the highway,
+    // easing smoothly back to 1.0x as the player nears the portal so it fits cleanly between the pillars.
+    const distAhead = Math.max(0, -this.gantry.root.position.z);
+    const farT = Math.min(1, Math.max(0, (distAhead - 28) / 140));
+    const signScale = 1 + farT * 0.65;
+    this.gantry.signsGroup.scale.set(signScale, signScale, 1);
+
     // Highlight active player lane on road mat as player approaches gantry
     if (!this.gantry.resolved) {
       const playerLane = this.playerX < -2.1 ? 0 : this.playerX > 2.1 ? 2 : 1;
       for (let i = 0; i < 3; i++) {
-        this.gantry.laneMats[i].opacity = i === playerLane ? 0.48 : 0.14;
+        this.gantry.laneMats[i].opacity = i === playerLane ? 0.55 : 0.16;
       }
     }
 

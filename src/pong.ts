@@ -38,8 +38,7 @@ const GATE_W = 178;
 const GATE_GAP = 12;
 const GATE_COUNT = 3;
 
-const CPU_X = 724;
-const CPU_PADDLE_W = 13;
+const WRONG_HITS_PER_LIFE = 3;
 
 const BALL_R = 8;
 
@@ -125,6 +124,7 @@ interface VocabGate {
   flashTimer: number;
   flashKind: 'none' | 'hit' | 'wrong' | 'reveal';
   pulsePhase: number;
+  wrongHits: number;
 }
 
 interface PixelSpark {
@@ -216,10 +216,6 @@ class PongAudio {
     } else {
       this.blip(480, 0.06, 'square', 0.08, 440);
     }
-  }
-
-  cpuHit() {
-    this.blip(310, 0.06, 'square', 0.075, 290);
   }
 
   wallHit() {
@@ -395,10 +391,11 @@ function initPongGame() {
   let level = 1;
   let solvedCount = 0;
   let wrongCount = 0;
+  let wrongGateHits = 0;
   let combo = 0;
   let maxCombo = 0;
   let playerGoals = 0;
-  let cpuGoals = 0;
+  let missGoals = 0;
   let rallyHits = 0;
   let usedLastChance = false;
 
@@ -407,11 +404,6 @@ function initPongGame() {
   let playerH = BASE_PADDLE_H;
   let playerPrevY = playerY;
   let playerVy = 0;
-
-  let cpuY = COURT_TOP + COURT_H / 2;
-  let cpuH = 92;
-  let cpuStunTimer = 0;
-  let cpuBiasOffset = 0;
 
   let ballX = W / 2;
   let ballY = COURT_TOP + COURT_H / 2;
@@ -572,6 +564,8 @@ function initPongGame() {
     const gateH = Math.floor((COURT_H - totalGaps - 8) / GATE_COUNT);
     const startY = COURT_TOP + 4;
 
+    wrongGateHits = 0;
+
     gates = options.map((opt, idx) => ({
       index: idx,
       y: startY + idx * (gateH + GATE_GAP),
@@ -581,6 +575,7 @@ function initPongGame() {
       flashTimer: 0,
       flashKind: 'none',
       pulsePhase: idx * 1.1,
+      wrongHits: 0,
     }));
 
     if (elPromptDir && elPromptWord) {
@@ -686,7 +681,12 @@ function initPongGame() {
 
   function syncHud() {
     if (elHudLevel) elHudLevel.textContent = `LVL ${level}`;
-    if (elHudLives) elHudLives.textContent = `♥ ${lives}/${maxLives}`;
+    if (elHudLives) {
+      elHudLives.textContent =
+        wrongGateHits > 0
+          ? `♥ ${lives}/${maxLives} · ✗ ${wrongGateHits}/${WRONG_HITS_PER_LIFE}`
+          : `♥ ${lives}/${maxLives}`;
+    }
     if (elHudCombo) {
       elHudCombo.textContent =
         combo >= 3 ? `🔥 ${combo}× OVERDRIVE` : `COMBO ${combo}×`;
@@ -737,17 +737,15 @@ function initPongGame() {
     level = 1;
     solvedCount = 0;
     wrongCount = 0;
+    wrongGateHits = 0;
     combo = 0;
     maxCombo = 0;
     playerGoals = 0;
-    cpuGoals = 0;
+    missGoals = 0;
     usedLastChance = false;
 
     playerY = COURT_TOP + COURT_H / 2;
     playerH = BASE_PADDLE_H;
-    cpuY = COURT_TOP + COURT_H / 2;
-    cpuH = 90;
-    cpuStunTimer = 0;
 
     smashCharge = 100;
     smashArmedTimer = 0;
@@ -887,8 +885,6 @@ function initPongGame() {
         showBanner(`LEVEL ${level} · ${theme().name} (+200)`, 2.2);
       }
 
-      // Briefly stun CPU so next rally opens smoothly
-      cpuStunTimer = 0.55;
       smashCharge = Math.min(100, smashCharge + 35);
 
       // Bounce ball smoothly back toward player and load fresh vocabulary
@@ -903,36 +899,64 @@ function initPongGame() {
       syncHud();
     } else {
       wrongCount++;
-      cpuGoals++;
+      wrongGateHits++;
+      gate.wrongHits++;
       audio.wrongGate();
       gate.flashKind = 'wrong';
       gate.flashTimer = 0.7;
 
-      const rightGate = gates.find((g) => g.isCorrect);
-      if (rightGate) {
-        rightGate.flashKind = 'reveal';
-        rightGate.flashTimer = 1.05;
-      }
-
-      if (word && typeof window.recordAnswer === 'function') {
-        window.recordAnswer(word.id, false, { name: playerName, lifeQuarters: 1, score: 0 });
-      }
-
       const hitY = clamp(ballY, gate.y + 12, gate.y + gate.h - 12);
       spawnSparks(GATE_X, hitY, '#f87171', 20, 260);
       spawnRing(GATE_X, hitY, 72, '#f87171', 0.4);
-      spawnFloat(GATE_X - 45, hitY, 'FALSCH!', '#fca5a5');
 
-      const rightText = word ? (askGermanToEnglish ? word.english : word.german) : '';
       ballX = GATE_X - BALL_R - 4;
       ballSpeed = Math.max(320, baseBallSpeedForLevel() * 0.92);
       ballVx = -ballSpeed * 0.94;
       ballVy = (Math.random() - 0.5) * 190;
       ballIsSmash = false;
 
-      damagePlayer(rightText ? `✗ Falsch! Richtig: ${rightText}` : '✗ Falsches Tor!');
-      if (mode === 'playing') {
-        setupNextWord(false);
+      if (wrongGateHits >= WRONG_HITS_PER_LIFE) {
+        missGoals++;
+        wrongGateHits = 0;
+
+        const rightGate = gates.find((g) => g.isCorrect);
+        if (rightGate) {
+          rightGate.flashKind = 'reveal';
+          rightGate.flashTimer = 1.05;
+        }
+
+        if (word && typeof window.recordAnswer === 'function') {
+          window.recordAnswer(word.id, false, { name: playerName, lifeQuarters: 1, score: 0 });
+        }
+
+        spawnFloat(GATE_X - 52, hitY, '3/3 -1 ♥', '#fca5a5');
+        const rightText = word ? (askGermanToEnglish ? word.english : word.german) : '';
+        damagePlayer(
+          rightText
+            ? `✗ 3× falsche Vokabel! (-1 Leben) · Richtig: ${rightText}`
+            : '✗ 3× falsches Tor! (-1 Leben)',
+        );
+        if (mode === 'playing') {
+          setupNextWord(false);
+        }
+      } else {
+        combo = 0;
+        screenShake = 6;
+        crtFlashColor = 'rgba(239, 68, 68, 0.14)';
+        crtFlashTimer = 0.18;
+        const left = WRONG_HITS_PER_LIFE - wrongGateHits;
+        spawnFloat(
+          GATE_X - 54,
+          hitY,
+          `FEHLER ${wrongGateHits}/${WRONG_HITS_PER_LIFE}`,
+          '#fca5a5',
+        );
+        showFeedback(
+          `✗ Falsches Tor (${wrongGateHits}/${WRONG_HITS_PER_LIFE}) – noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'} vor Lebensverlust!`,
+          false,
+          1.6,
+        );
+        syncHud();
       }
     }
   }
@@ -960,7 +984,6 @@ function initPongGame() {
     if (activeSlow > 0) activeSlow = Math.max(0, activeSlow - dt);
     if (activeShield > 0) activeShield = Math.max(0, activeShield - dt);
     if (activeDouble > 0) activeDouble = Math.max(0, activeDouble - dt);
-    if (cpuStunTimer > 0) cpuStunTimer = Math.max(0, cpuStunTimer - dt);
 
     // Smash charge & armed window
     const chargeRate = combo >= 3 ? 34 : 24;
@@ -994,23 +1017,6 @@ function initPongGame() {
 
     if (keys.smash && smashCharge >= 100) {
       triggerSmash();
-    }
-
-    // CPU Paddle AI (beatable yet active retro opponent!)
-    cpuH = Math.max(66, 92 - (level - 1) * 3);
-    if (cpuStunTimer <= 0) {
-      const cpuSpeed = Math.min(355, 195 + (level - 1) * 28);
-      let desiredCpuY = COURT_TOP + COURT_H / 2;
-      if (ballVx > 0) {
-        // Track ball with slight organic offset so well-angled shots beat CPU
-        desiredCpuY = ballY + cpuBiasOffset;
-      } else {
-        // Patrol gently near center while ball goes left
-        desiredCpuY = COURT_TOP + COURT_H / 2 + Math.sin(animTime * 1.4) * 75;
-      }
-      const delta = desiredCpuY - cpuY;
-      const step = clamp(delta, -cpuSpeed * dt, cpuSpeed * dt);
-      cpuY = clamp(cpuY + step, COURT_TOP + cpuH / 2 + 6, COURT_BOTTOM - cpuH / 2 - 6);
     }
 
     // Spawn & update center-court power-ups
@@ -1092,10 +1098,8 @@ function initPongGame() {
             smashArmedTimer = 0;
             ballSpeed = Math.min(760, baseBallSpeedForLevel() * 1.48);
             screenShake = 7;
-            cpuBiasOffset = (Math.random() - 0.5) * 65;
           } else {
             ballSpeed = Math.min(600, baseBallSpeedForLevel() + rallyHits * 14);
-            cpuBiasOffset = (Math.random() - 0.5) * 44;
           }
 
           ballX = PLAYER_X + PADDLE_W + BALL_R + 1;
@@ -1115,34 +1119,6 @@ function initPongGame() {
             spawnFloat(PLAYER_X + 54, ballY - 14, 'SMASH!', '#fde047');
           }
           break;
-        }
-
-        // CPU Paddle collision
-        if (
-          ballVx > 0 &&
-          cpuStunTimer <= 0 &&
-          ballX + BALL_R >= CPU_X &&
-          ballX - BALL_R <= CPU_X + CPU_PADDLE_W &&
-          ballY + BALL_R >= cpuY - cpuH / 2 &&
-          ballY - BALL_R <= cpuY + cpuH / 2
-        ) {
-          // A Power-Smash blasts right through the CPU paddle and stuns it!
-          if (ballIsSmash) {
-            cpuStunTimer = 0.75;
-            audio.blip(180, 0.14, 'sawtooth', 0.09, 90);
-            spawnSparks(CPU_X, ballY, '#fbbf24', 18, 280);
-            spawnFloat(CPU_X - 24, ballY - 18, 'DURCHBRUCH!', '#fde047');
-          } else {
-            const rel = clamp((ballY - cpuY) / (cpuH / 2), -1, 1);
-            const angle = rel * 0.78;
-            ballSpeed = Math.min(580, ballSpeed * 1.03);
-            ballX = CPU_X - BALL_R - 1;
-            ballVx = -Math.cos(angle) * ballSpeed;
-            ballVy = Math.sin(angle) * ballSpeed;
-            audio.cpuHit();
-            spawnSparks(CPU_X, ballY, theme().cpu, 10, 180);
-            break;
-          }
         }
 
         // Right side Vocabulary Target Gates collision
@@ -1177,7 +1153,7 @@ function initPongGame() {
             spawnRing(14, ballY, 48, '#fbbf24', 0.28);
             break;
           } else {
-            cpuGoals++;
+            missGoals++;
             audio.miss();
             spawnSparks(16, ballY, '#f87171', 22, 260);
             damagePlayer('✗ Ball verpasst! (-1 Leben)');
@@ -1300,9 +1276,9 @@ function initPongGame() {
       ctx.fillRect(netX - 2, y, 5, 12);
     }
 
-    // 4. Classic 7-Segment Background Score Digits (Player vs CPU)
+    // 4. Classic 7-Segment Background Score Digits (Solved vs Missed)
     drawRetroNumber(ctx, playerGoals, netX - 88, COURT_TOP + 22, 24, 46, 'rgba(255,255,255,0.11)');
-    drawRetroNumber(ctx, cpuGoals, netX + 88, COURT_TOP + 22, 24, 46, 'rgba(255,255,255,0.11)');
+    drawRetroNumber(ctx, missGoals, netX + 88, COURT_TOP + 22, 24, 46, 'rgba(255,255,255,0.11)');
 
     // 5. Aim Preview Guide (subtle dotted line when ball approaches player)
     if (mode === 'playing' && ballVx < 0 && serveDelay <= 0) {
@@ -1371,12 +1347,16 @@ function initPongGame() {
       ctx.fillRect(GATE_X + GATE_W - 8, g.y + 4, 4, 4);
       ctx.fillRect(GATE_X + GATE_W - 8, g.y + g.h - 8, 4, 4);
 
-      // Lane indicator (A / B / C)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      // Lane indicator (TOR 1 / 2 / 3) + wrong-hit mark if previously hit
+      ctx.fillStyle = g.wrongHits > 0 ? 'rgba(248, 113, 113, 0.85)' : 'rgba(255, 255, 255, 0.32)';
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(`TOR ${g.index + 1}`, GATE_X + 14, g.y + 8);
+      ctx.fillText(
+        g.wrongHits > 0 ? `TOR ${g.index + 1} · ${'✗'.repeat(Math.min(3, g.wrongHits))}` : `TOR ${g.index + 1}`,
+        GATE_X + 14,
+        g.y + 8,
+      );
 
       // Vocabulary Answer Text (auto-fitted, high contrast)
       const fontSize = fitGateFont(g.label, GATE_W - 26);
@@ -1427,20 +1407,7 @@ function initPongGame() {
     ctx.fillRect(PLAYER_X, playerY + playerH / 2 - 5, PADDLE_W, 5);
     ctx.restore();
 
-    // 9. Right CPU Paddle
-    ctx.save();
-    const cpuColor = cpuStunTimer > 0 ? '#64748b' : th.cpu;
-    ctx.shadowColor = cpuColor;
-    ctx.shadowBlur = cpuStunTimer > 0 ? 4 : 12;
-    ctx.fillStyle = cpuColor;
-    if (cpuStunTimer <= 0 || Math.floor(animTime * 20) % 2 === 0) {
-      ctx.fillRect(CPU_X, cpuY - cpuH / 2, CPU_PADDLE_W, cpuH);
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.fillRect(CPU_X + 4, cpuY - cpuH / 2 + 5, 3, cpuH - 10);
-    }
-    ctx.restore();
-
-    // 10. Ball Phosphor Trail & Classic Square Arcade Ball
+    // 9. Ball Phosphor Trail & Classic Square Arcade Ball
     for (let i = 0; i < ballTrail.length; i++) {
       const tr = ballTrail[i];
       const alpha = ((i + 1) / ballTrail.length) * (tr.smash ? 0.65 : 0.38);
